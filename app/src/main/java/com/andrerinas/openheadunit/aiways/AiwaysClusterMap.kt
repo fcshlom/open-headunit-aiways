@@ -114,8 +114,8 @@ internal object AiwaysClusterMap {
                 if (AiwaysClusterTest.requestKeyframe()) log("asked the phone for a keyframe")
             }
             if (d != null && now - statsAt >= STATS_EVERY_MS) {
-                log("map: ${d.rendered - statsRendered} frames to the panel in ${(now - statsAt) / 1000} s, " +
-                    "${d.dropped} dropped in all")
+                log("map: ${d.rendered - statsRendered} frames to the panel in ${(now - statsAt) / 1000} s; in all " +
+                    "${d.lost} lost (backlog), ${d.skipped} decoded but not shown, ${d.waited} before a keyframe")
                 statsAt = now
                 statsRendered = d.rendered
             }
@@ -265,8 +265,6 @@ internal object AiwaysClusterMap {
     }
 
     private val decoderListener = object : AiwaysClusterDecoder.Listener {
-        override fun onRendered() {}
-
         override fun onFailed(why: String) {
             main.post {
                 log("decoder failed: $why")

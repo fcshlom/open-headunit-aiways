@@ -193,3 +193,15 @@ In the day log, look for `[clustermap]`: the launcher's requests, `window added`
 On 27 November the first session of 4.0.0-aiways.21 ended 4 s after connecting, when the phone's USB connection dropped (`USB_DEVICE_DETACHED`). By then the phone had already sent 33 cluster frames. The old rule counted every session that ended within 2 minutes as the phone refusing the driver's display. It switched the driver's display off for the whole version, so the map never came, and the launcher showed its arrows all evening.
 
 Now an early end counts only before the phone has sent 10 cluster frames, the point at which it has accepted the description. An end right after a START counts only when the phone itself closed the session (`phone_left`), not when the link dropped. `AiwaysClusterLadderTest` has the 27 November case. The new version starts with no strikes, so the driver's display is announced again.
+
+## No more smearing in sharp turns (4.0.0-aiways.23)
+
+On the drive of 28 November (4.0.0-aiways.22) the map reached the driver's display at about 27–28 frames a second, but it smeared in sharp turns. The log showed why: `[clustermap] map: … dropped in all` climbed by 5 to 10 frames every 30 s. The decoder threw a frame away whenever no input buffer came free within 10 ms. Every P-frame builds on the one before, so one lost frame smeared the map until the next keyframe, and the phone sends one only about once a minute. In a sharp turn the frames are largest and the decoder busiest, so that is where it showed.
+
+Now `AiwaysClusterDecoder` never throws a frame away before decoding it:
+
+- A frame that finds no input buffer waits and goes in first once one comes free. The queue of 30 frames, about a second, absorbs the wait.
+- Only when the whole queue is full is the backlog dropped. Decoding then waits for the next keyframe and asks for one, as at the start.
+- Every frame is decoded, but when the decoder hands back several at once after a stall, only the ones at least 25 ms after the last shown one go to the surface (`RenderPacer`). The rest are released unshown. At the phone's normal pace, about 37 ms apart, every frame is shown. Handing the burst back at once frees the decoder's output buffers, whose shortage kept its input buffers busy.
+
+The log line every 30 s now separates the counts: `[clustermap] map: N frames to the panel in 30 s; in all L lost (backlog), S decoded but not shown, W before a keyframe`. `lost` should stay 0.
