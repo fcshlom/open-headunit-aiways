@@ -1,6 +1,7 @@
 package com.andrerinas.openheadunit.aiways
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AiwaysClusterGeometryTest {
@@ -42,5 +43,45 @@ class AiwaysClusterGeometryTest {
         // 405 frame pixels (2/3 scale) fill the 270 px panel: 437.5 .. 842.5
         assertEquals(0f, place(t, safe, 437.5f, 0f).first, eps)
         assertEquals(270f, place(t, safe, 842.5f, 0f).first, eps)
+    }
+
+    @Test
+    fun `a request without a target is for the driver's display (launcher before 4_85)`() {
+        val p = AiwaysClusterGeometry.placement(true, null, -1, -1, -1, -1)
+        assertEquals(AiwaysClusterGeometry.Placement(AiwaysClusterGeometry.TARGET_CLUSTER), p)
+        assertEquals(AiwaysClusterGeometry.PANEL_W, p!!.w)
+        assertEquals(AiwaysClusterGeometry.PANEL_H, p.h)
+    }
+
+    @Test
+    fun `the home screen's card is taken as it comes`() {
+        val p = AiwaysClusterGeometry.placement(true, AiwaysClusterGeometry.TARGET_HOME, 1580, 65, 302, 536)
+        assertEquals(AiwaysClusterGeometry.Placement(AiwaysClusterGeometry.TARGET_HOME, 1580, 65, 302, 536), p)
+        assertEquals(true, p!!.home)
+    }
+
+    @Test
+    fun `no show, an unknown target or an odd place is no map`() {
+        assertNull(AiwaysClusterGeometry.placement(false, AiwaysClusterGeometry.TARGET_CLUSTER, 0, 0, 0, 0))
+        assertNull(AiwaysClusterGeometry.placement(true, "dashboard", 0, 0, 300, 500))
+        assertNull(AiwaysClusterGeometry.placement(true, AiwaysClusterGeometry.TARGET_HOME, -1, -1, -1, -1))
+        assertNull(AiwaysClusterGeometry.placement(true, AiwaysClusterGeometry.TARGET_HOME, 100, 100, 10, 500))
+        assertNull(AiwaysClusterGeometry.placement(true, AiwaysClusterGeometry.TARGET_HOME, -5, 100, 300, 500))
+    }
+
+    @Test
+    fun `the map fills a home card of the panel's proportions without a cut`() {
+        val fit = AiwaysClusterLadder.RUNGS[1]
+        val w = 302f
+        val h = 536f
+        val t = AiwaysClusterGeometry.transform(fit, w.toInt(), h.toInt())
+        // a frame pixel through the TextureView's stretch over this view, then the transform
+        fun at(xb: Float, yb: Float) = Pair(t.scaleX * xb * w / fit.codecWidth + t.translateX, t.scaleY * yb * h / fit.codecHeight + t.translateY)
+        val (l, top) = at(265f, 0f)
+        val (r, bottom) = at(535f, 480f)
+        assertEquals(0f, l, 0.5f)
+        assertEquals(0f, top, eps)
+        assertEquals(w, r, 0.5f)
+        assertEquals(h, bottom, eps)
     }
 }

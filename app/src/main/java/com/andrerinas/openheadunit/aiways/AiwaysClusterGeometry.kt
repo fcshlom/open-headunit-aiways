@@ -1,7 +1,8 @@
 package com.andrerinas.openheadunit.aiways
 
 /**
- * Where the phone's cluster map goes on the driver's display, and how it is cut to fit. Pure, so the
+ * Where the phone's cluster map goes (the driver's display, or the launcher's card on the home screen), and how it
+ * is cut to fit. Pure, so the
  * arithmetic is unit-tested.
  *
  * The driver's display shows the top-left [PANEL_W] x [PANEL_H] of the head unit's second display, one
@@ -13,6 +14,37 @@ package com.andrerinas.openheadunit.aiways
 internal object AiwaysClusterGeometry {
     const val PANEL_W = 270
     const val PANEL_H = 480
+
+    /** Where the launcher asks for the map: the driver's display, or a card on the home screen. */
+    const val TARGET_CLUSTER = "cluster"
+    const val TARGET_HOME = "home"
+    /** A home-screen card smaller than this on either side is not a real place: no map there. */
+    const val HOME_MIN = 64
+    /** And none larger than the head unit's screen (1920 x 720). */
+    const val HOME_MAX = 4096
+
+    /**
+     * Where the map window goes (4.0.0-aiways.24). [TARGET_CLUSTER]: the panel's corner of the second display, as
+     * before. [TARGET_HOME]: [w] x [h] at ([x], [y]) on the head unit's own screen, where the launcher lays its card
+     * while the driver's display shows something else.
+     */
+    data class Placement(val target: String, val x: Int = 0, val y: Int = 0, val w: Int = PANEL_W, val h: Int = PANEL_H) {
+        val home: Boolean get() = target == TARGET_HOME
+        fun describe(): String = if (home) "the home screen at $x,$y ${w}x$h" else "the driver's display"
+    }
+
+    /**
+     * The launcher's request ([AiwaysClusterMap.ACTION_SHOW] extras) as a placement, null for no map. A request
+     * without a target is from a launcher before 4.85.0, which only knew the driver's display. A home target without
+     * a sensible place is no request: the map stays away rather than land somewhere odd.
+     */
+    fun placement(show: Boolean, target: String?, x: Int, y: Int, w: Int, h: Int): Placement? = when {
+        !show -> null
+        target == null || target == TARGET_CLUSTER -> Placement(TARGET_CLUSTER)
+        target == TARGET_HOME && w in HOME_MIN..HOME_MAX && h in HOME_MIN..HOME_MAX && x in 0..HOME_MAX && y in 0..HOME_MAX ->
+            Placement(TARGET_HOME, x, y, w, h)
+        else -> null
+    }
 
     /** A TextureView transform: scale about the view's origin, then translate, in view pixels. */
     data class Transform(val scaleX: Float, val scaleY: Float, val translateX: Float, val translateY: Float)
