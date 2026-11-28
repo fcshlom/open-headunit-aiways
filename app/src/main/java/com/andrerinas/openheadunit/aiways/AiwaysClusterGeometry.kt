@@ -24,7 +24,7 @@ internal object AiwaysClusterGeometry {
     const val HOME_MAX = 4096
 
     /**
-     * Where the map window goes (4.0.0-aiways.23). [TARGET_CLUSTER]: the panel's corner of the second display, as
+     * Where the map window goes (4.0.0-aiways.24). [TARGET_CLUSTER]: the panel's corner of the second display, as
      * before. [TARGET_HOME]: [w] x [h] at ([x], [y]) on the head unit's own screen, where the launcher lays its card
      * while the driver's display shows something else.
      */

@@ -17,7 +17,7 @@ import android.view.TextureView
 import android.view.WindowManager
 
 /**
- * The phone's cluster map on the driver's display (4.0.0-aiways.21), or on the home screen (4.0.0-aiways.23).
+ * The phone's cluster map on the driver's display (4.0.0-aiways.21), or on the home screen (4.0.0-aiways.24).
  *
  * The launcher decides where the map goes during guidance: on the driver's display (its view "map", with
  * the call or the song drawn over it), on its home screen (views "default" and "arrows"), or nowhere. It
@@ -26,7 +26,7 @@ import android.view.WindowManager
  * every change and every [STATE_EVERY_MS]: `showing` only while frames really reach the panel. Both
  * go under the signature permission [AiwaysCarPower.PERMISSION].
  *
- * Where (4.0.0-aiways.23): the request's `target` is "cluster" (the driver's display, also when it has no target:
+ * Where (4.0.0-aiways.24): the request's `target` is "cluster" (the driver's display, also when it has no target:
  * an older launcher) or "home" with the place of the launcher's card on the head unit's own screen (`x`, `y`, `w`,
  * `h`, pixels; [AiwaysClusterGeometry.placement]). The launcher asks for "home" while the driver's display shows its
  * default page or the arrows and the home screen is in front with nothing over it; it asks again at once when that
@@ -140,8 +140,8 @@ internal object AiwaysClusterMap {
                 if (AiwaysClusterTest.requestKeyframe()) log("asked the phone for a keyframe")
             }
             if (d != null && now - statsAt >= STATS_EVERY_MS) {
-                log("map: ${d.rendered - statsRendered} frames to the panel in ${(now - statsAt) / 1000} s, " +
-                    "${d.dropped} dropped in all")
+                log("map: ${d.rendered - statsRendered} frames to the panel in ${(now - statsAt) / 1000} s; in all " +
+                    "${d.lost} lost (backlog), ${d.skipped} decoded but not shown, ${d.waited} before a keyframe")
                 statsAt = now
                 statsRendered = d.rendered
             }
@@ -300,8 +300,6 @@ internal object AiwaysClusterMap {
     }
 
     private val decoderListener = object : AiwaysClusterDecoder.Listener {
-        override fun onRendered() {}
-
         override fun onFailed(why: String) {
             main.post {
                 log("decoder failed: $why")
