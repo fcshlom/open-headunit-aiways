@@ -75,6 +75,8 @@ internal object AiwaysClusterMap {
     private var requestAt = 0L
     /** Where the open window is. */
     private var placed: AiwaysClusterGeometry.Placement? = null
+    /** The home window's place was corrected once after layout (checkPlace). */
+    private var placeFixed = false
     /** The last home place that was not on the screen (logged once). */
     private var placedFailed: AiwaysClusterGeometry.Placement? = null
     private var wm: WindowManager? = null
@@ -235,17 +237,26 @@ internal object AiwaysClusterMap {
                 if (where.home) WindowManager.LayoutParams.TYPE_PHONE else WindowManager.LayoutParams.TYPE_SYSTEM_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_FULLSCREEN or
-                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+                    // home: the unit's window manager moves and cuts overlay windows that keep to its limits (the
+                    // launcher's own windows need this flag too); the place is checked after layout (checkPlace)
+                    (if (where.home) WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS else 0),
                 PixelFormat.OPAQUE,
             )
             lp.gravity = Gravity.TOP or Gravity.LEFT
             lp.x = where.x
             lp.y = where.y
             lp.title = "AiwaysClusterMap"
+            // the picture follows the view's real size, also when the window manager changes it after the first layout
+            tv.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob ->
+                if (r - l != or - ol || b - t != ob - ot) fitPicture(v as TextureView, r - l, b - t, "laid out")
+                if (where.home) main.post { checkPlace(v as TextureView, where) }
+            }
             w.addView(tv, lp)
             wm = w
             view = tv
             placed = where
+            placeFixed = false
             renderedAt = 0L
             statsAt = SystemClock.elapsedRealtime()
             statsRendered = 0L
@@ -276,14 +287,54 @@ internal object AiwaysClusterMap {
         renderedAt = 0L
     }
 
+    /**
+     * Fits the phone's picture into the view at its real size (AiwaysClusterGeometry.transform). Before 4.0.0-aiways.26
+     * this ran only once, at the first size: a window that the system laid out again at another size kept a picture
+     * fitted for the old one (on the home screen on 28 November the map covered only the left half of the card).
+     */
+    private fun fitPicture(tv: TextureView, width: Int, height: Int, why: String?) {
+        val rung = AiwaysClusterTest.currentRung() ?: return
+        if (width <= 0 || height <= 0) return
+        val t = AiwaysClusterGeometry.transform(rung, width, height)
+        tv.setTransform(Matrix().apply {
+            setScale(t.scaleX, t.scaleY)
+            postTranslate(t.translateX, t.translateY)
+        })
+        if (why != null) log("picture fitted again to ${width}x$height ($why)")
+    }
+
+    /**
+     * Where the home window really is, against the launcher's card: logged, and a different position corrected once
+     * (as the launcher does for its own windows on this unit, ControlBarService.checkSheet).
+     */
+    private fun checkPlace(tv: TextureView, where: AiwaysClusterGeometry.Placement) {
+        if (view !== tv || placed != where || tv.width == 0) return
+        val at = IntArray(2)
+        tv.getLocationOnScreen(at)
+        val dx = where.x - at[0]
+        val dy = where.y - at[1]
+        val sizeOk = tv.width == where.w && tv.height == where.h
+        if (Math.abs(dx) <= 2 && Math.abs(dy) <= 2 && sizeOk) return
+        log("home window on the screen at ${at[0]},${at[1]} ${tv.width}x${tv.height}, meant for ${where.x},${where.y} ${where.w}x${where.h}")
+        if (placeFixed) return
+        placeFixed = true
+        try {
+            val lp = tv.layoutParams as WindowManager.LayoutParams
+            lp.x += dx
+            lp.y += dy
+            lp.width = where.w
+            lp.height = where.h
+            wm?.updateViewLayout(tv, lp)
+            log("home window moved by $dx,$dy")
+        } catch (e: RuntimeException) {
+            log("home window could not be moved: $e")
+        }
+    }
+
     private val textureListener = object : TextureView.SurfaceTextureListener {
         override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
             val rung = AiwaysClusterTest.currentRung() ?: return
-            val t = AiwaysClusterGeometry.transform(rung, width, height)
-            view?.setTransform(Matrix().apply {
-                setScale(t.scaleX, t.scaleY)
-                postTranslate(t.translateX, t.translateY)
-            })
+            view?.let { fitPicture(it, width, height, null) }
             val s = Surface(st)
             surface = s
             val d = AiwaysClusterDecoder(s, rung.codecWidth, rung.codecHeight, decoderListener)
@@ -295,7 +346,9 @@ internal object AiwaysClusterMap {
             if (AiwaysClusterTest.requestKeyframe()) log("asked the phone for a keyframe")
         }
 
-        override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {}
+        override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
+            view?.let { fitPicture(it, width, height, "resized") }
+        }
 
         override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
             decoder?.stop()

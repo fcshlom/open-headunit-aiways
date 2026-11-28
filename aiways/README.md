@@ -223,3 +223,10 @@ In the day log, `[clustermap]`: `the launcher asks for the map on the home scree
 ## The home-screen map stays on the screen (4.0.0-aiways.25)
 
 Before the window opens, a home place is now also checked against the real size of the head unit's screen (`AiwaysClusterGeometry.fitsScreen`). The request check only had a generic bound of 4096 px, so a stale or wrong place could put the map off the screen or across its edge. A place that is not wholly on the screen gets no window. It is logged once (`… is not on the 1920x720 screen: no map`), and the launcher's card keeps its arrows.
+
+## The home-screen map fills its card (4.0.0-aiways.26)
+
+In the first drive with the map on the home screen (28 November, Hebrew, Hologram 3D) the map covered only the left half of the launcher's card, and the arrows showed through on the right. Two gaps could cause that, and both are closed:
+
+- **The picture was fitted to the window only once**, at the size the view had when its surface first came up (`onSurfaceTextureAvailable`). A window the system lays out again at another size kept a picture fitted for the old size. Now `fitPicture` runs again whenever the view's size changes (`onSurfaceTextureSizeChanged` and every layout), and logs `picture fitted again to WxH`.
+- **This unit's window manager moves and cuts overlay windows** that keep to its limits. The launcher has always needed `FLAG_LAYOUT_NO_LIMITS` for its own windows, plus a check of where they really landed (`ControlBarService.checkSheet`). The home window now has the flag too. After layout, `checkPlace` compares the window's real place and size with the card, logs a difference (`home window on the screen at …, meant for …`), and corrects it once.
