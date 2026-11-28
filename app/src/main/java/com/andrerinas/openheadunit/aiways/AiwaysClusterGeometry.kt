@@ -46,6 +46,14 @@ internal object AiwaysClusterGeometry {
         else -> null
     }
 
+    /**
+     * Whether a home placement lies wholly on a screen of [screenW] x [screenH] pixels (4.0.0-aiways.25). [placement]
+     * only knows a generic bound; this checks the real screen before the window is added, so a stale or wrong
+     * place cannot put the map off the screen or half over its edge. The driver's display's placement always fits.
+     */
+    fun fitsScreen(p: Placement, screenW: Int, screenH: Int): Boolean =
+        !p.home || (p.x >= 0 && p.y >= 0 && p.x + p.w <= screenW && p.y + p.h <= screenH)
+
     /** A TextureView transform: scale about the view's origin, then translate, in view pixels. */
     data class Transform(val scaleX: Float, val scaleY: Float, val translateX: Float, val translateY: Float)
 

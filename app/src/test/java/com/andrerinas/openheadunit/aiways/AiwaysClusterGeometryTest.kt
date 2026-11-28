@@ -84,4 +84,14 @@ class AiwaysClusterGeometryTest {
         assertEquals(w, r, 0.5f)
         assertEquals(h, bottom, eps)
     }
+
+    @Test
+    fun `a home place must lie wholly on the real screen`() {
+        val card = AiwaysClusterGeometry.Placement(AiwaysClusterGeometry.TARGET_HOME, 1580, 65, 302, 536)
+        assertEquals(true, AiwaysClusterGeometry.fitsScreen(card, 1920, 720))
+        assertEquals(false, AiwaysClusterGeometry.fitsScreen(card.copy(x = 1700), 1920, 720))
+        assertEquals(false, AiwaysClusterGeometry.fitsScreen(card.copy(x = 4000), 1920, 720))
+        assertEquals(false, AiwaysClusterGeometry.fitsScreen(card.copy(y = 300), 1920, 720))
+        assertEquals(true, AiwaysClusterGeometry.fitsScreen(AiwaysClusterGeometry.Placement(AiwaysClusterGeometry.TARGET_CLUSTER), 1, 1))
+    }
 }

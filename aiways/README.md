@@ -219,3 +219,7 @@ There is one stream from the phone, so `AiwaysClusterMap` puts the map in one pl
 
 In the day log, `[clustermap]`: `the launcher asks for the map on the home screen at x,y wxh`, `moving to …`, `window added on display #0 (the home screen …)`, `map on the home screen …`.
 
+
+## The home-screen map stays on the screen (4.0.0-aiways.25)
+
+Before the window opens, a home place is now also checked against the real size of the head unit's screen (`AiwaysClusterGeometry.fitsScreen`). The request check only had a generic bound of 4096 px, so a stale or wrong place could put the map off the screen or across its edge. A place that is not wholly on the screen gets no window. It is logged once (`… is not on the 1920x720 screen: no map`), and the launcher's card keeps its arrows.

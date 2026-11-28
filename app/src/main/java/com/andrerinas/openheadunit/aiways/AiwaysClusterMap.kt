@@ -75,6 +75,8 @@ internal object AiwaysClusterMap {
     private var requestAt = 0L
     /** Where the open window is. */
     private var placed: AiwaysClusterGeometry.Placement? = null
+    /** The last home place that was not on the screen (logged once). */
+    private var placedFailed: AiwaysClusterGeometry.Placement? = null
     private var wm: WindowManager? = null
     private var view: TextureView? = null
     private var surface: Surface? = null
@@ -210,6 +212,16 @@ internal object AiwaysClusterMap {
             return
         }
         noDisplayLogged = false
+        if (where.home) {
+            val m = android.util.DisplayMetrics()
+            display.getRealMetrics(m)
+            if (!AiwaysClusterGeometry.fitsScreen(where, m.widthPixels, m.heightPixels)) {
+                // not on the screen: no window (tried again each tick, logged once per place)
+                if (placedFailed != where) log("${where.describe()} is not on the ${m.widthPixels}x${m.heightPixels} screen: no map")
+                placedFailed = where
+                return
+            }
+        }
         try {
             // a context bound to that display: its WindowManager adds windows there, as Presentation does
             val dc = ctx.createDisplayContext(display)
