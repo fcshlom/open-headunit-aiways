@@ -186,10 +186,24 @@ Now `AiwaysClusterMap` shows that map on the driver's display when the launcher 
 - **Keyframes:** a decoder that joins a running stream needs one, and the phone sends one only every minute or so. So the window asks for one with a focus release on channel 14 and a regain 400 ms later, the cycle that works for the main screen. It asks again every 5 s while the decoder still waits. The phone answers the release with STOP and the regain with a new START. A STOP keeps the window: the map is only reported as not showing until frames come again.
 - **Failures:** if the window cannot be added or the decoder fails, nothing is retried for 60 s, and the launcher keeps its arrows.
 
-In the day log, look for `[clustermap]`: the launcher's requests, `window added`, `decoder started`, `asked the phone for a keyframe`, `first frame on the panel`, `map on the driver's display` or `map not showing: <why>`, and every 30 s how many frames reached the panel.
+In the day log, look for `[clustermap]`: the launcher's requests, `window added`, `decoder started`, `asked the phone for a keyframe`, `first frame shown`, `map on the driver's display` or `map not showing: <why>`, and every 30 s how many frames reached the panel.
 
 ## The safety rule no longer trips on a dropped link (4.0.0-aiways.22)
 
 On 27 November the first session of 4.0.0-aiways.21 ended 4 s after connecting, when the phone's USB connection dropped (`USB_DEVICE_DETACHED`). By then the phone had already sent 33 cluster frames. The old rule counted every session that ended within 2 minutes as the phone refusing the driver's display. It switched the driver's display off for the whole version, so the map never came, and the launcher showed its arrows all evening.
 
 Now an early end counts only before the phone has sent 10 cluster frames, the point at which it has accepted the description. An end right after a START counts only when the phone itself closed the session (`phone_left`), not when the link dropped. `AiwaysClusterLadderTest` has the 27 November case. The new version starts with no strikes, so the driver's display is announced again.
+
+## The map on the home screen (4.0.0-aiways.23)
+
+The launcher (4.85.0) now has three views for the driver's display during guidance: its default page (Adayo's own, nothing of ours), the phone's map, and the arrows. With the map on the driver's display the map shows only the call or the song on top: the map itself says where to turn. With the default page or the arrows the driver's display has no map, so the launcher shows it on its home screen, in a card at the end of its main row.
+
+There is one stream from the phone, so `AiwaysClusterMap` puts the map in one place at a time:
+
+- **The request** carries a `target`: `cluster` (the driver's display, as before; a request without a target is from an older launcher and means the same) or `home` with the card's place on the head unit's own screen (`x`, `y`, `w`, `h` in pixels). `AiwaysClusterGeometry.placement` checks it: a home place smaller than 64 px or off the screen is no request.
+- **The launcher asks for `home`** only while its home screen is in front with nothing over it: no dialog, no climate screen, no window of its bottom bar open. It asks again at once when the card moves or something covers it, and asks for no map when it leaves (onPause). The 10 s rule still applies.
+- **The window** moves with the request: it is closed and opened again at the new place, and the phone is asked for a keyframe. On the home screen it is `TYPE_PHONE`, exactly over the launcher's card: above the launcher, below the system's dialogs. It takes no touch, so a tap reaches the card under it, which opens Android Auto. The picture fills the card the same way as the panel (`AiwaysClusterGeometry.transform` with the card's size); the card keeps the panel's proportions, so nothing is cut.
+- **The answer** always carries `target` now. An answer without one tells the launcher that the Android Auto app is older: it then stops asking for the home screen and its card shows the arrows instead.
+
+In the day log, `[clustermap]`: `the launcher asks for the map on the home screen at x,y wxh`, `moving to …`, `window added on display #0 (the home screen …)`, `map on the home screen …`.
+

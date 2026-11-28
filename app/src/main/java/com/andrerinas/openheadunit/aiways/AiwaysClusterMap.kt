@@ -10,25 +10,37 @@ import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Display
 import android.view.Gravity
 import android.view.Surface
 import android.view.TextureView
 import android.view.WindowManager
 
 /**
- * The phone's cluster map on the driver's display (4.0.0-aiways.21).
+ * The phone's cluster map on the driver's display (4.0.0-aiways.21), or on the home screen (4.0.0-aiways.23).
  *
- * The launcher decides what the driver's display shows during guidance: its own turn card ("arrows") or
- * this map with its banner on top ("map"). It asks with [ACTION_SHOW] (`show` true or false) every few
- * seconds while guidance runs; without a request for [REQUEST_STALE_MS] the map goes, so a launcher
+ * The launcher decides where the map goes during guidance: on the driver's display (its view "map", with
+ * the call or the song drawn over it), on its home screen (views "default" and "arrows"), or nowhere. It
+ * asks with [ACTION_SHOW] (`show` true or false) every few seconds while it wants the map; without a request for [REQUEST_STALE_MS] the map goes, so a launcher
  * that died cannot leave it standing. This app answers with [ACTION_STATE] (`showing`, `reason`) on
  * every change and every [STATE_EVERY_MS]: `showing` only while frames really reach the panel. Both
  * go under the signature permission [AiwaysCarPower.PERMISSION].
  *
- * The window: a TextureView of the panel's size ([AiwaysClusterGeometry]) at the top-left corner of
- * the head unit's second display, the part the driver's display shows (as the launcher's ClusterNav).
+ * Where (4.0.0-aiways.23): the request's `target` is "cluster" (the driver's display, also when it has no target:
+ * an older launcher) or "home" with the place of the launcher's card on the head unit's own screen (`x`, `y`, `w`,
+ * `h`, pixels; [AiwaysClusterGeometry.placement]). The launcher asks for "home" while the driver's display shows its
+ * default page or the arrows and the home screen is in front with nothing over it; it asks again at once when that
+ * changes, and "no map" when it leaves. There is one stream, so there is one window: a new place closes it and opens
+ * it again there (and asks for a keyframe). Every answer says the target, which also tells the launcher that this
+ * app knows the home screen.
+ *
+ * The window on the driver's display: a TextureView of the panel's size ([AiwaysClusterGeometry]) at the top-left
+ * corner of the head unit's second display, the part the driver's display shows (as the launcher's ClusterNav).
  * TYPE_SYSTEM_OVERLAY puts it above Adayo's page (TYPE_SYSTEM_ALERT) and below the launcher's window
- * (TYPE_SYSTEM_ERROR), whose banner is drawn over the map. It takes no touch and no focus.
+ * (TYPE_SYSTEM_ERROR), which draws the call or the song over the map. On the home screen: a TextureView exactly
+ * over the launcher's card, TYPE_PHONE, above the launcher's own window and below dialogs of the system; the
+ * launcher takes the map away whenever anything covers its screen. Either takes no touch and no focus: a tap goes
+ * through to the launcher's card under it.
  *
  * The stream comes from [AiwaysClusterTest] (channel 14). A decoder joining a running stream needs a
  * keyframe, and the phone sends one only every minute or so, so the window asks for one with a focus
@@ -58,8 +70,11 @@ internal object AiwaysClusterMap {
     private var context: Context? = null
 
     // main thread
-    private var requested = false
+    /** Where the launcher wants the map, null nowhere. */
+    private var requested: AiwaysClusterGeometry.Placement? = null
     private var requestAt = 0L
+    /** Where the open window is. */
+    private var placed: AiwaysClusterGeometry.Placement? = null
     private var wm: WindowManager? = null
     private var view: TextureView? = null
     private var surface: Surface? = null
@@ -82,16 +97,27 @@ internal object AiwaysClusterMap {
     val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != ACTION_SHOW) return
-            onRequest(context.applicationContext ?: context, intent.getBooleanExtra("show", false))
+            val placement = AiwaysClusterGeometry.placement(
+                intent.getBooleanExtra("show", false), intent.getStringExtra("target"),
+                intent.getIntExtra("x", -1), intent.getIntExtra("y", -1), intent.getIntExtra("w", -1), intent.getIntExtra("h", -1),
+            )
+            if (placement == null && intent.getBooleanExtra("show", false)) {
+                log("a request with no usable place: target ${intent.getStringExtra("target")}, " +
+                    "${intent.getIntExtra("x", -1)},${intent.getIntExtra("y", -1)} " +
+                    "${intent.getIntExtra("w", -1)}x${intent.getIntExtra("h", -1)}")
+            }
+            onRequest(context.applicationContext ?: context, placement)
         }
     }
 
     private fun log(message: String) = AiwaysLog.event(TAG, message)
 
-    private fun onRequest(ctx: Context, show: Boolean) {
+    private fun onRequest(ctx: Context, placement: AiwaysClusterGeometry.Placement?) {
         context = ctx
-        if (show != requested) log(if (show) "the launcher asks for the map" else "the launcher asks for the arrows")
-        requested = show
+        if (placement != requested) {
+            log(if (placement != null) "the launcher asks for the map on ${placement.describe()}" else "the launcher asks for no map")
+        }
+        requested = placement
         requestAt = SystemClock.elapsedRealtime()
         if (!ticking) {
             ticking = true
@@ -103,8 +129,8 @@ internal object AiwaysClusterMap {
     private val tick = object : Runnable {
         override fun run() {
             val now = SystemClock.elapsedRealtime()
-            if (requested && now - requestAt > REQUEST_STALE_MS) {
-                requested = false
+            if (requested != null && now - requestAt > REQUEST_STALE_MS) {
+                requested = null
                 log("no request from the launcher for ${REQUEST_STALE_MS / 1000} s: map off")
             }
             update()
@@ -120,7 +146,7 @@ internal object AiwaysClusterMap {
                 statsRendered = d.rendered
             }
             report(now)
-            if (requested || view != null) {
+            if (requested != null || view != null) {
                 main.postDelayed(this, TICK_MS)
             } else {
                 ticking = false
@@ -134,19 +160,21 @@ internal object AiwaysClusterMap {
         if (on == showing && now - stateAt < STATE_EVERY_MS) return
         val reason = when {
             on -> "frames"
-            !requested -> "not asked"
+            requested == null -> "not asked"
             !streamSeen -> "no stream from the phone"
             view == null -> "no window"
             renderedAt == 0L -> "waiting for the first frame"
             else -> "no frame for ${(now - renderedAt) / 1000} s"
         }
-        if (on != showing) log(if (on) "map on the driver's display" else "map not showing: $reason")
+        val where = (if (on) placed else requested) ?: placed
+        if (on != showing) log(if (on) "map on ${where?.describe()}" else "map not showing: $reason")
         showing = on
         stateAt = now
         val ctx = context ?: return
         try {
-            ctx.sendBroadcast(Intent(ACTION_STATE).putExtra("showing", on).putExtra("reason", reason),
-                AiwaysCarPower.PERMISSION)
+            // the target always goes along: it tells the launcher this app can show the map on the home screen
+            ctx.sendBroadcast(Intent(ACTION_STATE).putExtra("showing", on).putExtra("reason", reason)
+                .putExtra("target", where?.target ?: AiwaysClusterGeometry.TARGET_CLUSTER), AiwaysCarPower.PERMISSION)
         } catch (e: Exception) {
             log("state broadcast failed: $e")
         }
@@ -154,26 +182,30 @@ internal object AiwaysClusterMap {
 
     /** Opens or closes the window to match the request and the stream. Main thread. */
     private fun update() {
-        val want = requested && streamSeen && AiwaysClusterTest.currentRung() != null
+        val where = requested
+        val want = where != null && streamSeen && AiwaysClusterTest.currentRung() != null
+        if (view != null && want && placed != where) {
+            close("moving to ${where?.describe()}")   // one stream, one window: reopened at the new place below
+        }
         if (want && view == null) {
             if (failedAt > 0 && SystemClock.elapsedRealtime() - failedAt < RETRY_AFTER_FAILURE_MS) return
-            open()
+            open(where!!)
         } else if (!want && view != null) {
-            close(if (!requested) "the launcher shows the arrows" else "the stream ended")
+            close(if (where == null) "the launcher wants no map" else "the stream ended")
         }
     }
 
-    private fun open() {
+    private fun open(where: AiwaysClusterGeometry.Placement) {
         val ctx = context ?: return
         val rung = AiwaysClusterTest.currentRung() ?: return
         val displays = ctx.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         val display = try {
-            displays.displays.let { if (it.size > 1) it[1] else null }
+            if (where.home) displays.getDisplay(Display.DEFAULT_DISPLAY) else displays.displays.let { if (it.size > 1) it[1] else null }
         } catch (e: RuntimeException) {
             null
         }
         if (display == null) {
-            if (!noDisplayLogged) log("no second display: nothing to draw on")
+            if (!noDisplayLogged) log(if (where.home) "no screen of the head unit's own" else "no second display: nothing to draw on")
             noDisplayLogged = true
             return
         }
@@ -186,24 +218,26 @@ internal object AiwaysClusterMap {
             tv.surfaceTextureListener = textureListener
             @Suppress("DEPRECATION")
             val lp = WindowManager.LayoutParams(
-                AiwaysClusterGeometry.PANEL_W, AiwaysClusterGeometry.PANEL_H,
-                WindowManager.LayoutParams.TYPE_SYSTEM_OVERLAY,
+                where.w, where.h,
+                // home: just above the launcher's window; driver's display: above Adayo's page, below the launcher's
+                if (where.home) WindowManager.LayoutParams.TYPE_PHONE else WindowManager.LayoutParams.TYPE_SYSTEM_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_FULLSCREEN or
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.OPAQUE,
             )
             lp.gravity = Gravity.TOP or Gravity.LEFT
-            lp.x = 0
-            lp.y = 0
+            lp.x = where.x
+            lp.y = where.y
             lp.title = "AiwaysClusterMap"
             w.addView(tv, lp)
             wm = w
             view = tv
+            placed = where
             renderedAt = 0L
             statsAt = SystemClock.elapsedRealtime()
             statsRendered = 0L
-            log("window added on display #${display.displayId} for ${rung.describe()}")
+            log("window added on display #${display.displayId} (${where.describe()}) for ${rung.describe()}")
         } catch (e: RuntimeException) {
             failedAt = SystemClock.elapsedRealtime()
             log("cannot add the window: $e")
@@ -226,6 +260,7 @@ internal object AiwaysClusterMap {
         }
         view = null
         wm = null
+        placed = null
         renderedAt = 0L
     }
 
@@ -259,7 +294,7 @@ internal object AiwaysClusterMap {
         }
 
         override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
-            if (renderedAt == 0L) log("first frame on the panel")
+            if (renderedAt == 0L) log("first frame shown")
             renderedAt = SystemClock.elapsedRealtime()
         }
     }
