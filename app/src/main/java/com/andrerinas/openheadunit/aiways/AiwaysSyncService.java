@@ -23,7 +23,7 @@ import org.json.JSONObject;
  * most every hour asks for a newer build (channel "headunit": GET /app/latest?abi=headunit).
  *
  * A newer build is downloaded, checked against its sha256 and installed without a tap through
- * root (`su -c pm install -r`, the unit has /system/xbin/su); where that fails, Android's installer
+ * root (`su 0 pm install -r`, the unit has /system/xbin/su); where that fails, Android's installer
  * opens and asks once. The installer refuses a build not signed with this app's key.
  */
 public class AiwaysSyncService extends IntentService {
@@ -184,11 +184,35 @@ public class AiwaysSyncService extends IntentService {
         return "root install not possible (" + root + "), installer opened for " + name;
     }
 
-    /** null on success, else why not. */
+    /**
+     * null on success, else why not (the last form's answer).
+     *
+     * The unit's su is AOSP's: `su [uid] [command [args...]]`. It takes its first argument as the user
+     * ("-c" counts as uid 0) and runs the second as the program. So `su -c "pm install -r FILE"`
+     * looked for a program named "pm install -r FILE" and every install up to 4.0.0-aiways.27 ended
+     * in "su: exec failed ... No such file or directory" and the installer. `su 0 pm install -r FILE`
+     * runs pm itself; the -c form stays second, for a su that knows it.
+     */
     private static String installAsRoot(File apk) {
+        String path = apk.getAbsolutePath();
+        String why = null;
+        for (String[] cmd : new String[][] {
+                {"su", "0", "pm", "install", "-r", path},
+                {"su", "-c", "pm install -r " + path}}) {
+            why = run(cmd);
+            if (why == null) {
+                return null;
+            }
+            AiwaysLog.event("update", "root install with \"" + cmd[0] + " " + cmd[1] + " ...\" failed: " + why);
+        }
+        return why;
+    }
+
+    /** null when pm said Success, else the exit code and what it printed. */
+    private static String run(String[] cmd) {
         Process p = null;
         try {
-            p = new ProcessBuilder("su", "-c", "pm install -r " + apk.getAbsolutePath()).redirectErrorStream(true).start();
+            p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
             StringBuilder out = new StringBuilder();
             BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), "UTF-8"));
             String line;

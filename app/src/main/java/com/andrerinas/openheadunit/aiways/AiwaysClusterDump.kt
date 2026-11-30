@@ -69,12 +69,24 @@ internal class AiwaysClusterDump(
         const val NAL_PPS = 8
 
         /**
-         * Where the Annex B data of a media payload starts: 0 when it begins with a start code, 8 when
-         * an 8-byte timestamp comes first (DATA), -1 when neither.
+         * Where the Annex B data of a media payload starts: 8 when an 8-byte timestamp comes first
+         * (DATA), 0 when it begins with a start code, -1 when neither.
+         *
+         * The timestamp is checked first, as the main video does (VideoFragmentAssembler: offset 10
+         * before 2). It is the phone's clock in microseconds, big-endian, and once that clock passes
+         * 2^40 us (12.7 days without a reboot) its first bytes read 00 00 01: a start code. Until
+         * 4.0.0-aiways.28 this took such a payload as starting at 0, and the decoder got the
+         * timestamp's last 5 bytes as a NAL unit of its own, typed by the timestamp's byte 3, which
+         * changes every 71.6 minutes. On 29 November evening that was type 15, which decoders skip;
+         * on 30 November it was type 8, a PPS pointing at SPS 10, and the hardware decoder showed
+         * nothing and failed (IllegalStateException).
+         *
+         * Called for DATA only (a CODEC_CONFIG has no timestamp). A payload with no timestamp whose
+         * first NAL unit is exactly 4 bytes long would read as one; the main video takes the same risk.
          */
         fun mediaStart(data: ByteArray, offset: Int, length: Int): Int = when {
-            startCodeAt(data, offset, length) > 0 -> 0
             length > 8 && startCodeAt(data, offset + 8, length - 8) > 0 -> 8
+            startCodeAt(data, offset, length) > 0 -> 0
             else -> -1
         }
 
