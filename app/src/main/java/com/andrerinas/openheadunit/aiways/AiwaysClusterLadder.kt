@@ -14,7 +14,12 @@ package com.andrerinas.openheadunit.aiways
  * The safety rule: a session that announced the driver's display and ended in a way that points at
  * the announcement counts as a strike against its rung (see [strikeReason]). A strike on rung 1 goes
  * back to rung 0; a strike on rung 0 stops announcing. Strikes are kept for this app version only:
- * the next build tries again from a clean state.
+ * the next build tries again with no strikes.
+ *
+ * A rung that has streamed is proven: the phone accepted its description, so an early end there is the
+ * link's ([afterStrike], 4.0.0-aiways.27). Only [FORGIVEN_IN_A_ROW] of them in a row are forgiven, so a
+ * phone that starts refusing a proven description cannot keep the connection failing. The proof outlives
+ * the version, as long as the rungs stay the same ([LADDER_ID]).
  */
 internal object AiwaysClusterLadder {
 
@@ -26,6 +31,15 @@ internal object AiwaysClusterLadder {
 
     /** Cluster frames after which the phone has accepted the description (as [AiwaysClusterTest] counts it streamed). */
     const val ACCEPTED_AFTER_FRAMES = 10L
+
+    /**
+     * Early ends in a row that a proven rung is forgiven; the next one is a strike. On 30 November the
+     * phone's USB link dropped twice within 5 s, 1 and 2 s after service discovery, before any cluster
+     * frame: 4.0.0-aiways.26 struck rung 1 and then rung 0, though both had streamed that morning, and the
+     * driver's display stayed off for the rest of the version. The third connection, a few seconds later,
+     * held.
+     */
+    const val FORGIVEN_IN_A_ROW = 3
 
     data class Rung(
         val index: Int,
@@ -53,15 +67,34 @@ internal object AiwaysClusterLadder {
             marginWidth = 530, marginHeight = 0, density = 160),
     )
 
-    /** What is kept between connections: bit n of [failed] / [streamed] is rung n. */
-    data class State(val version: Int, val failed: Int, val streamed: Int) {
+    /** Names the rungs: the proof that a rung streamed is kept across versions only while this stays the same. */
+    val LADDER_ID: Int = RUNGS.joinToString("|") { it.describe() }.hashCode()
+
+    /**
+     * What is kept between connections: bit n of [failed] / [streamed] is rung n; [misses] counts the early
+     * ends in a row that were forgiven on a proven rung; [ladder] is the [LADDER_ID] that [streamed] was
+     * proven with.
+     */
+    data class State(
+        val version: Int,
+        val failed: Int,
+        val streamed: Int,
+        val misses: Int = 0,
+        val ladder: Int = LADDER_ID,
+    ) {
         fun failed(rung: Int): Boolean = failed and (1 shl rung) != 0
         fun streamed(rung: Int): Boolean = streamed and (1 shl rung) != 0
     }
 
-    /** [stored] as it applies to app [version]: another version starts clean. */
-    fun forVersion(stored: State, version: Int): State =
-        if (stored.version == version) stored else State(version, 0, 0)
+    /**
+     * [stored] as it applies to app [version]: another version starts with no strikes, and keeps the rungs
+     * that streamed if the rungs are still the same ones.
+     */
+    fun forVersion(stored: State, version: Int): State = when {
+        stored.version == version && stored.ladder == LADDER_ID -> stored
+        stored.ladder == LADDER_ID -> State(version, 0, stored.streamed)
+        else -> State(version, 0, 0)
+    }
 
     /** The rung to announce now, or -1 when the test is off for this version. */
     fun rungToAnnounce(state: State): Int = when {
@@ -70,9 +103,31 @@ internal object AiwaysClusterLadder {
         else -> 0
     }
 
-    fun withStreamed(state: State, rung: Int): State = state.copy(streamed = state.streamed or (1 shl rung))
+    /** [rung] streamed: proven, and the early ends in a row start again from none. */
+    fun withStreamed(state: State, rung: Int): State =
+        state.copy(streamed = state.streamed or (1 shl rung), misses = 0)
 
-    fun withFailed(state: State, rung: Int): State = state.copy(failed = state.failed or (1 shl rung))
+    fun withFailed(state: State, rung: Int): State = state.copy(failed = state.failed or (1 shl rung), misses = 0)
+
+    /** A session that held ([strikeReason] found nothing): the early ends in a row start again from none. */
+    fun afterCleanEnd(state: State): State = if (state.misses == 0) state else state.copy(misses = 0)
+
+    /**
+     * A session on [rung] ended in a way [strikeReason] counts. An [early] end (before the phone streamed)
+     * on a rung that streamed before is forgiven [FORGIVEN_IN_A_ROW] times in a row; anything else is a
+     * strike. The phone ending the session right after a cluster START is never forgiven: that is how
+     * DiAuto saw a phone refuse a cluster, whether or not the rung had streamed.
+     */
+    fun afterStrike(state: State, rung: Int, early: Boolean): State =
+        if (early && state.streamed(rung) && state.misses < FORGIVEN_IN_A_ROW) {
+            state.copy(misses = state.misses + 1)
+        } else {
+            withFailed(state, rung)
+        }
+
+    /** The session ended before the phone had sent [ACCEPTED_AFTER_FRAMES] cluster frames, soon after discovery. */
+    fun isEarlyEnd(sinceDiscoveryMs: Long, clusterFrames: Long): Boolean =
+        sinceDiscoveryMs in 0 until EARLY_END_MS && clusterFrames < ACCEPTED_AFTER_FRAMES
 
     /**
      * Why a session that announced the driver's display counts as a strike, or null when it does not.
@@ -98,7 +153,7 @@ internal object AiwaysClusterLadder {
     ): String? = when {
         reason == REASON_USER_EXIT || reason == REASON_SETTINGS_RESTART -> null
         carOff -> null
-        sinceDiscoveryMs in 0 until EARLY_END_MS && clusterFrames < ACCEPTED_AFTER_FRAMES ->
+        isEarlyEnd(sinceDiscoveryMs, clusterFrames) ->
             "the session ended ${sinceDiscoveryMs / 1000} s after service discovery with $clusterFrames cluster frames ($reason)"
         reason == REASON_PHONE_LEFT && sinceStartMs in 0 until AFTER_START_MS ->
             "the phone ended the session ${sinceStartMs / 1000} s after the cluster stream started"

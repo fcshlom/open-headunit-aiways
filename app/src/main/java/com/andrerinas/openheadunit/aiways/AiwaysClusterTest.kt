@@ -153,7 +153,7 @@ internal object AiwaysClusterTest {
         val r = AiwaysClusterLadder.RUNGS[index]
         log("announcing the driver's display as a cluster: ${r.describe()}, video channel " +
             "${Channel.ID_CLUSTER_VID}, input channel ${Channel.ID_CLUSTER_INP}, display $DISPLAY_ID " +
-            "(failed=${state.failed} streamed=${state.streamed})")
+            "(failed=${state.failed} streamed=${state.streamed} misses=${state.misses})")
         return listOf(videoService(r), inputService())
     }
 
@@ -371,9 +371,10 @@ internal object AiwaysClusterTest {
         val context = synchronized(lock) { appContext } ?: return
         worker.post {
             val state = loadState(context)
-            if (state.streamed(r.index)) return@post
             val next = AiwaysClusterLadder.withStreamed(state, r.index)
+            if (next == state) return@post
             saveState(context, next, null)
+            if (state.streamed(r.index)) return@post   // only the early ends in a row went back to none
             val nextRung = AiwaysClusterLadder.rungToAnnounce(next)
             log("rung ${r.index} streams. The next connection announces " +
                 if (nextRung >= 0) AiwaysClusterLadder.RUNGS[nextRung].describe() else "nothing")
@@ -406,7 +407,8 @@ internal object AiwaysClusterTest {
 
     /**
      * The session ended. A session that announced the driver's display and ended early counts as a
-     * strike against its rung ([AiwaysClusterLadder.strikeReason]).
+     * strike against its rung ([AiwaysClusterLadder.strikeReason]), unless the rung has streamed and the
+     * end was the link's ([AiwaysClusterLadder.afterStrike]).
      */
     fun onSessionEnd(context: Context, state: String, reason: String) {
         val r: AiwaysClusterLadder.Rung
@@ -424,10 +426,25 @@ internal object AiwaysClusterTest {
         AiwaysClusterMap.onSessionEnd()
         log("session $state ($reason) after ${sinceDiscovery / 1000} s with rung ${r.index}: " +
             "$frames cluster frames ($keyframes key, ${bytes / 1024} kB)")
-        val strike = AiwaysClusterLadder.strikeReason(reason, AccPowerState.isOff, sinceDiscovery, sinceStart, frames) ?: return
         val app = context.applicationContext ?: context
+        val strike = AiwaysClusterLadder.strikeReason(reason, AccPowerState.isOff, sinceDiscovery, sinceStart, frames)
+        if (strike == null) {
+            worker.post {
+                val before = loadState(app)
+                val next = AiwaysClusterLadder.afterCleanEnd(before)
+                if (next != before) saveState(app, next, null)
+            }
+            return
+        }
+        val early = AiwaysClusterLadder.isEarlyEnd(sinceDiscovery, frames)
         worker.post {
-            val next = AiwaysClusterLadder.withFailed(loadState(app), r.index)
+            val next = AiwaysClusterLadder.afterStrike(loadState(app), r.index, early)
+            if (!next.failed(r.index)) {
+                saveState(app, next, null)
+                log("no strike against rung ${r.index}, which has streamed: $strike, so the link dropped " +
+                    "(${next.misses} of ${AiwaysClusterLadder.FORGIVEN_IN_A_ROW} forgiven in a row)")
+                return@post
+            }
             val nextRung = AiwaysClusterLadder.rungToAnnounce(next)
             saveState(app, next, if (nextRung < 0) strike else null)
             log("strike against rung ${r.index}: $strike. " + if (nextRung < 0) {
@@ -443,6 +460,8 @@ internal object AiwaysClusterTest {
     private const val KEY_VERSION = "version"
     private const val KEY_FAILED = "failed"
     private const val KEY_STREAMED = "streamed"
+    private const val KEY_MISSES = "misses"
+    private const val KEY_LADDER = "ladder"
     private const val KEY_OFF_REASON = "off_reason"
     private const val KEY_DUMP_DAY = "dump_day"
     private const val KEY_DUMP_COUNT = "dump_count"
@@ -451,7 +470,9 @@ internal object AiwaysClusterTest {
 
     private fun loadState(context: Context): AiwaysClusterLadder.State {
         val p = prefs(context)
-        val stored = AiwaysClusterLadder.State(p.getInt(KEY_VERSION, 0), p.getInt(KEY_FAILED, 0), p.getInt(KEY_STREAMED, 0))
+        // no ladder stored: written by 4.0.0-aiways.26 or older, whose rungs were these (unchanged since .20)
+        val stored = AiwaysClusterLadder.State(p.getInt(KEY_VERSION, 0), p.getInt(KEY_FAILED, 0), p.getInt(KEY_STREAMED, 0),
+            p.getInt(KEY_MISSES, 0), p.getInt(KEY_LADDER, AiwaysClusterLadder.LADDER_ID))
         val state = AiwaysClusterLadder.forVersion(stored, BuildConfig.VERSION_CODE)
         if (state != stored) saveState(context, state, null)
         return state
@@ -462,6 +483,8 @@ internal object AiwaysClusterTest {
             .putInt(KEY_VERSION, state.version)
             .putInt(KEY_FAILED, state.failed)
             .putInt(KEY_STREAMED, state.streamed)
+            .putInt(KEY_MISSES, state.misses)
+            .putInt(KEY_LADDER, state.ladder)
         if (offReason != null) e.putString(KEY_OFF_REASON, offReason)
         if (state.failed == 0) e.remove(KEY_OFF_REASON)
         e.apply()
