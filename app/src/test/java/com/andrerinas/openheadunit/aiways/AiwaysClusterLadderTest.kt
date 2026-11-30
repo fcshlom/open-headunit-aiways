@@ -2,8 +2,10 @@ package com.andrerinas.openheadunit.aiways
 
 import com.andrerinas.openheadunit.aiways.AiwaysClusterLadder.State
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AiwaysClusterLadderTest {
@@ -35,10 +37,65 @@ class AiwaysClusterLadderTest {
     }
 
     @Test
-    fun `strikes are kept for one app version only`() {
-        val struck = State(v, failed = 1, streamed = 1)
+    fun `strikes are kept for one app version only, the proof that a rung streamed is kept`() {
+        val struck = State(v, failed = 1, streamed = 1, misses = 2)
         assertEquals(struck, AiwaysClusterLadder.forVersion(struck, v))
-        assertEquals(State(v + 1, 0, 0), AiwaysClusterLadder.forVersion(struck, v + 1))
+        assertEquals(State(v + 1, 0, 1), AiwaysClusterLadder.forVersion(struck, v + 1))
+    }
+
+    @Test
+    fun `the proof is dropped when the rungs changed`() {
+        val other = State(v, failed = 2, streamed = 3, ladder = AiwaysClusterLadder.LADDER_ID + 1)
+        assertEquals(State(v, 0, 0), AiwaysClusterLadder.forVersion(other, v))
+        assertEquals(State(v + 1, 0, 0), AiwaysClusterLadder.forVersion(other, v + 1))
+    }
+
+    @Test
+    fun `30 November - two link drops right after connecting leave a proven rung on`() {
+        // aiways.26 that morning: both rungs streamed
+        var s = State(v, failed = 0, streamed = 3)
+        assertEquals(1, AiwaysClusterLadder.rungToAnnounce(s))
+        // 10:14:01 the USB link drops 1 s after discovery, 0 cluster frames; 10:14:06 again, 2 s after
+        for (i in 1..2) {
+            assertNotNull(AiwaysClusterLadder.strikeReason("link_lost", false, i * 1_000L, -1L, 0L))
+            assertTrue(AiwaysClusterLadder.isEarlyEnd(i * 1_000L, 0L))
+            s = AiwaysClusterLadder.afterStrike(s, 1, early = true)
+            assertEquals(1, AiwaysClusterLadder.rungToAnnounce(s))
+        }
+        assertEquals(2, s.misses)
+        // the next connection holds and streams
+        s = AiwaysClusterLadder.withStreamed(s, 1)
+        assertEquals(0, s.misses)
+        assertEquals(1, AiwaysClusterLadder.rungToAnnounce(s))
+    }
+
+    @Test
+    fun `a proven rung that keeps ending early is struck in the end`() {
+        var s = State(v, failed = 0, streamed = 3)
+        repeat(AiwaysClusterLadder.FORGIVEN_IN_A_ROW) {
+            s = AiwaysClusterLadder.afterStrike(s, 1, early = true)
+            assertFalse(s.failed(1))
+        }
+        s = AiwaysClusterLadder.afterStrike(s, 1, early = true)
+        assertTrue(s.failed(1))
+        assertEquals(0, s.misses)
+        assertEquals(0, AiwaysClusterLadder.rungToAnnounce(s))
+    }
+
+    @Test
+    fun `a session that holds starts the count again`() {
+        var s = AiwaysClusterLadder.afterStrike(State(v, 0, 3), 1, early = true)
+        s = AiwaysClusterLadder.afterStrike(s, 1, early = true)
+        s = AiwaysClusterLadder.afterCleanEnd(s)
+        assertEquals(State(v, 0, 3), s)
+    }
+
+    @Test
+    fun `an unproven rung and a phone that leaves right after START are struck at once`() {
+        val fresh = AiwaysClusterLadder.afterStrike(State(v, 0, 0), 0, early = true)
+        assertTrue(fresh.failed(0))
+        val proven = AiwaysClusterLadder.afterStrike(State(v, 0, 3), 1, early = false)
+        assertTrue(proven.failed(1))
     }
 
     @Test
