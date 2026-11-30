@@ -203,7 +203,7 @@ public class AiwaysSyncService extends IntentService {
             if (why == null) {
                 return null;
             }
-            AiwaysLog.event("update", "root install with \"" + cmd[0] + " " + cmd[1] + " ...\" failed: " + why);
+            AiwaysLog.event("update", "root install with \"" + android.text.TextUtils.join(" ", cmd) + "\" failed: " + why);
         }
         return why;
     }
