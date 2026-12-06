@@ -10,6 +10,9 @@ package com.andrerinas.openheadunit.aiways
  * 18 November). The phone draws its map into the codec frame minus the announced margins, centred
  * ([AiwaysClusterLadder.Rung.contentWidth] x [contentHeight]). The map window fills the panel with that
  * content: scaled so its height fills the panel, centred, and cut at the sides when it is wider.
+ *
+ * Under the launcher's strip (4.0.0-aiways.29) the window is shorter, so the same rule scales the map down to the
+ * window's height: the whole map stays visible, narrower, with the frame's margins (black) at the sides.
  */
 internal object AiwaysClusterGeometry {
     const val PANEL_W = 270
@@ -22,25 +25,40 @@ internal object AiwaysClusterGeometry {
     const val HOME_MIN = 64
     /** And none larger than the head unit's screen (1920 x 720). */
     const val HOME_MAX = 4096
+    /**
+     * The most of the driver's display the launcher may keep above the map for its song or call strip
+     * (4.0.0-aiways.29; the launcher asks for 72). A third of the panel: more would leave the map too small to read,
+     * so a larger request is taken as no strip rather than shrinking the map that far.
+     */
+    const val STRIP_MAX = PANEL_H / 3
 
     /**
      * Where the map window goes (4.0.0-aiways.24). [TARGET_CLUSTER]: the panel's corner of the second display, as
-     * before. [TARGET_HOME]: [w] x [h] at ([x], [y]) on the head unit's own screen, where the launcher lays its card
+     * before; from [y] down when the launcher keeps a strip above the map (4.0.0-aiways.29). [TARGET_HOME]: [w] x [h] at ([x], [y]) on the head unit's own screen, where the launcher lays its card
      * while the driver's display shows something else.
      */
     data class Placement(val target: String, val x: Int = 0, val y: Int = 0, val w: Int = PANEL_W, val h: Int = PANEL_H) {
         val home: Boolean get() = target == TARGET_HOME
-        fun describe(): String = if (home) "the home screen at $x,$y ${w}x$h" else "the driver's display"
+        fun describe(): String = when {
+            home -> "the home screen at $x,$y ${w}x$h"
+            y > 0 -> "the driver's display under a $y px strip"
+            else -> "the driver's display"
+        }
     }
+
+    /** On the driver's display, [top] pixels kept free above the map (0 = the whole panel). */
+    fun cluster(top: Int = 0): Placement =
+        if (top in 1..STRIP_MAX) Placement(TARGET_CLUSTER, 0, top, PANEL_W, PANEL_H - top) else Placement(TARGET_CLUSTER)
 
     /**
      * The launcher's request ([AiwaysClusterMap.ACTION_SHOW] extras) as a placement, null for no map. A request
      * without a target is from a launcher before 4.85.0, which only knew the driver's display. A home target without
-     * a sensible place is no request: the map stays away rather than land somewhere odd.
+     * a sensible place is no request: the map stays away rather than land somewhere odd. [top] is the launcher's
+     * strip over the driver's display (4.0.0-aiways.29); outside 1..[STRIP_MAX] the map takes the whole panel.
      */
-    fun placement(show: Boolean, target: String?, x: Int, y: Int, w: Int, h: Int): Placement? = when {
+    fun placement(show: Boolean, target: String?, x: Int, y: Int, w: Int, h: Int, top: Int = 0): Placement? = when {
         !show -> null
-        target == null || target == TARGET_CLUSTER -> Placement(TARGET_CLUSTER)
+        target == null || target == TARGET_CLUSTER -> cluster(top)
         target == TARGET_HOME && w in HOME_MIN..HOME_MAX && h in HOME_MIN..HOME_MAX && x in 0..HOME_MAX && y in 0..HOME_MAX ->
             Placement(TARGET_HOME, x, y, w, h)
         else -> null
