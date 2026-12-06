@@ -94,4 +94,38 @@ class AiwaysClusterGeometryTest {
         assertEquals(false, AiwaysClusterGeometry.fitsScreen(card.copy(y = 300), 1920, 720))
         assertEquals(true, AiwaysClusterGeometry.fitsScreen(AiwaysClusterGeometry.Placement(AiwaysClusterGeometry.TARGET_CLUSTER), 1, 1))
     }
+
+    @Test
+    fun `a strip over the driver's display puts the map under it`() {
+        val p = AiwaysClusterGeometry.placement(true, AiwaysClusterGeometry.TARGET_CLUSTER, -1, -1, -1, -1, 72)!!
+        assertEquals(0, p.x)
+        assertEquals(72, p.y)
+        assertEquals(AiwaysClusterGeometry.PANEL_W, p.w)
+        assertEquals(AiwaysClusterGeometry.PANEL_H - 72, p.h)
+        assertEquals(false, p.home)
+    }
+
+    @Test
+    fun `no strip, or one too high, leaves the map the whole panel`() {
+        val whole = AiwaysClusterGeometry.Placement(AiwaysClusterGeometry.TARGET_CLUSTER)
+        assertEquals(whole, AiwaysClusterGeometry.placement(true, AiwaysClusterGeometry.TARGET_CLUSTER, -1, -1, -1, -1, 0))
+        assertEquals(whole, AiwaysClusterGeometry.placement(true, AiwaysClusterGeometry.TARGET_CLUSTER, -1, -1, -1, -1, -5))
+        assertEquals(whole, AiwaysClusterGeometry.placement(true, AiwaysClusterGeometry.TARGET_CLUSTER, -1, -1, -1, -1, 300))
+    }
+
+    @Test
+    fun `under the strip the whole map is scaled down to the window, centred`() {
+        val fit = AiwaysClusterLadder.RUNGS[1]
+        val w = 270f
+        val h = 408f
+        val t = AiwaysClusterGeometry.transform(fit, w.toInt(), h.toInt())
+        fun at(xb: Float, yb: Float) = Pair(t.scaleX * xb * w / fit.codecWidth + t.translateX, t.scaleY * yb * h / fit.codecHeight + t.translateY)
+        // the content (frame x 265..535) keeps its proportions: 270 x 480 into 229.5 x 408, centred
+        val (l, top) = at(265f, 0f)
+        val (r, bottom) = at(535f, 480f)
+        assertEquals(0f, top, eps)
+        assertEquals(408f, bottom, eps)
+        assertEquals(20.25f, l, eps)
+        assertEquals(249.75f, r, eps)
+    }
 }

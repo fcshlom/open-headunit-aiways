@@ -34,6 +34,13 @@ import android.view.WindowManager
  * it again there (and asks for a keyframe). Every answer says the target, which also tells the launcher that this
  * app knows the home screen.
  *
+ * The strip (4.0.0-aiways.29): with "cluster" the request may carry `top`, the height the launcher keeps at the top of
+ * the panel for the song or the call (launcher `ClusterNav.MAP_STRIP_H`, 4.94.0). The window then starts there and
+ * is that much shorter, the map scaled down into it, so the launcher's strip covers nothing of it. A change of `top`
+ * only moves and resizes the window (no new decoder, no keyframe wait), and is answered at once. Every answer on the
+ * driver's display carries `top` (0 for the whole panel): a launcher that gets no `top` back knows this app does not
+ * move the map and keeps its card floating over it.
+ *
  * The window on the driver's display: a TextureView of the panel's size ([AiwaysClusterGeometry]) at the top-left
  * corner of the head unit's second display, the part the driver's display shows (as the launcher's ClusterNav).
  * TYPE_SYSTEM_OVERLAY puts it above Adayo's page (TYPE_SYSTEM_ALERT) and below the launcher's window
@@ -83,6 +90,8 @@ internal object AiwaysClusterMap {
     private var view: TextureView? = null
     private var surface: Surface? = null
     private var showing = false
+    /** The `top` last sent to the launcher. */
+    private var reportedTop = 0
     private var stateAt = 0L
     private var keyframeAt = 0L
     private var failedAt = 0L
@@ -104,6 +113,7 @@ internal object AiwaysClusterMap {
             val placement = AiwaysClusterGeometry.placement(
                 intent.getBooleanExtra("show", false), intent.getStringExtra("target"),
                 intent.getIntExtra("x", -1), intent.getIntExtra("y", -1), intent.getIntExtra("w", -1), intent.getIntExtra("h", -1),
+                intent.getIntExtra("top", 0),
             )
             if (placement == null && intent.getBooleanExtra("show", false)) {
                 log("a request with no usable place: target ${intent.getStringExtra("target")}, " +
@@ -161,7 +171,8 @@ internal object AiwaysClusterMap {
     /** Tells the launcher whether the map is on the panel: on a change, and every STATE_EVERY_MS. */
     private fun report(now: Long) {
         val on = view != null && decoder != null && renderedAt > 0 && now - renderedAt < FRAME_STALE_MS
-        if (on == showing && now - stateAt < STATE_EVERY_MS) return
+        val top = placed?.takeIf { !it.home }?.y ?: 0
+        if (on == showing && top == reportedTop && now - stateAt < STATE_EVERY_MS) return
         val reason = when {
             on -> "frames"
             requested == null -> "not asked"
@@ -173,12 +184,15 @@ internal object AiwaysClusterMap {
         val where = (if (on) placed else requested) ?: placed
         if (on != showing) log(if (on) "map on ${where?.describe()}" else "map not showing: $reason")
         showing = on
+        reportedTop = top
         stateAt = now
         val ctx = context ?: return
         try {
             // the target always goes along: it tells the launcher this app can show the map on the home screen
             ctx.sendBroadcast(Intent(ACTION_STATE).putExtra("showing", on).putExtra("reason", reason)
-                .putExtra("target", where?.target ?: AiwaysClusterGeometry.TARGET_CLUSTER), AiwaysCarPower.PERMISSION)
+                .putExtra("target", where?.target ?: AiwaysClusterGeometry.TARGET_CLUSTER)
+                // where the map starts on the driver's display: the launcher draws its strip above it
+                .putExtra("top", top), AiwaysCarPower.PERMISSION)
         } catch (e: Exception) {
             log("state broadcast failed: $e")
         }
@@ -189,6 +203,10 @@ internal object AiwaysClusterMap {
         val where = requested
         val want = where != null && streamSeen && AiwaysClusterTest.currentRung() != null
         if (view != null && want && placed != where) {
+            if (placed?.home == false && where?.home == false && resize(where)) {
+                report(SystemClock.elapsedRealtime())   // the launcher draws its strip as soon as the map has moved
+                return
+            }
             close("moving to ${where?.describe()}")   // one stream, one window: reopened at the new place below
         }
         if (want && view == null) {
@@ -264,6 +282,29 @@ internal object AiwaysClusterMap {
         } catch (e: RuntimeException) {
             failedAt = SystemClock.elapsedRealtime()
             log("cannot add the window: $e")
+        }
+    }
+
+    /**
+     * On the driver's display, the launcher's strip came or went: the same window moves and changes height, and the
+     * running decoder keeps going (the layout listener fits the picture to the new size). False when the window
+     * could not be changed: it is then closed and opened again at the new place.
+     */
+    private fun resize(where: AiwaysClusterGeometry.Placement): Boolean {
+        val tv = view ?: return false
+        return try {
+            val lp = tv.layoutParams as WindowManager.LayoutParams
+            lp.x = where.x
+            lp.y = where.y
+            lp.width = where.w
+            lp.height = where.h
+            wm?.updateViewLayout(tv, lp)
+            placed = where
+            log("window moved to ${where.describe()}")
+            true
+        } catch (e: RuntimeException) {
+            log("window could not be moved: $e")
+            false
         }
     }
 
