@@ -62,7 +62,9 @@ jobs:
         env:
           NEW: ${{ steps.list.outputs.new }}
         run: |
-          if [ "$(gh api "repos/$GH_REPO" --jq .has_issues)" != "true" ]; then
+          # A failed API call stops the step here with gh's own error, not the Issues-off message.
+          has_issues=$(gh api "repos/$GH_REPO" --jq .has_issues)
+          if [ "$has_issues" != "true" ]; then
             echo "::error::Issues are off in this repository, so the list of $NEW upstream commits is only in this run's summary. Turn on Issues (Settings > General > Features) to get it as an issue."
             exit 1
           fi
