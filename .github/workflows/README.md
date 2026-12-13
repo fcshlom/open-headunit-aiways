@@ -55,3 +55,20 @@ these status checks:
 - **Action pinning:** all actions (GitHub first-party and third-party alike)
   are pinned to major-version tags. Maintainers who want stricter supply-chain
   hygiene can repin them to full commit SHAs.
+
+## `upstream-watch.yml` — changes in the original Open Headunit
+
+Runs on the 1st of every month (and by hand from the Actions tab). It fetches
+`andreknieriem/open-headunit`, lists the commits this fork has not reviewed yet and sorts them for
+the Aiways head unit with `.github/upstream-watch/upstream_check.py`: likely worth porting, to look
+at, and skipped (CarPlay, USB, other head units, Native AA, translations, docs). Commits that touch a
+file this fork changed too are marked ⚠, since cherry-picking them will conflict.
+
+The list goes into one open issue labelled `upstream-watch`, and into the run summary. Issues must be
+turned on for the repository; without them the run fails on purpose so GitHub emails you, and the
+list is only in the summary.
+
+After reviewing, write the upstream commit you reviewed up to into
+`.github/upstream-watch/reviewed`. Merging upstream into `main` moves the starting point by itself.
+It never builds, publishes or pushes anything.
+
