@@ -92,6 +92,8 @@ def main():
         i = args.index('--max-chars')
         max_chars = int(args[i + 1])
         del args[i:i + 2]
+    if len(args) != 3:
+        sys.exit(__doc__)
     base, upstream, fork = args
     fork_files = set(git('diff', '--name-only', git('merge-base', fork, upstream).strip(), fork).split())
     rows = {'likely': [], 'review': [], 'skip': []}
