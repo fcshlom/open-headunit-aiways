@@ -47,7 +47,7 @@ jobs:
           base=$(git merge-base HEAD upstream/main)
           reviewed=$(tr -d '[:space:]' < .github/upstream-watch/reviewed)
           since=$base
-          if git cat-file -e "${reviewed}^{commit}" 2>/dev/null && git merge-base --is-ancestor "$base" "$reviewed"; then
+          if [[ "$reviewed" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "${reviewed}^{commit}" 2>/dev/null && git merge-base --is-ancestor "$base" "$reviewed"; then
             since=$reviewed
           fi
           python3 -I .github/upstream-watch/upstream_check.py "$since" upstream/main HEAD > issue.md
