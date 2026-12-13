@@ -250,3 +250,11 @@ On 29 November the type was 15, which decoders skip, so the map worked. On 30 No
 `mediaStart` now looks behind the timestamp first, as the main video does (`VideoFragmentAssembler`: offset 10 before 2). `AiwaysClusterDumpTest` has the 30 November timestamp.
 
 **Root install.** The update check found every build since 4.0.0-aiways.19, but always ended in `su: exec failed for pm install -r … No such file or directory` and the installer. The unit's su is AOSP's, `su [uid] [command [args...]]`. It took `-c` as the user (uid 0) and looked for a program named `pm install -r FILE`. Now it runs `su 0 pm install -r FILE`, and the `-c` form only as a fallback. An update arrives without a tap. While Android Auto runs, it drops for the few seconds the install takes.
+
+## One version request to the head unit server (4.0.0-aiways.30)
+
+Between 24 November and 5 December the logs show long runs of `failed (peer_silent)`. The phone's head unit server took the TCP connection and never answered the version request: 27 attempts in a row on 3 December, and on 5 December it ended only when the phone was plugged in by USB. A healthy server answers in about 10 ms. Every attempt sent three requests, 2 s apart.
+
+Upstream found (`68c2bbb5`) that a resend reaches Android Auto's head unit server only as a duplicate, and that after one it stops answering every later connection. So a socket now sends one version request and waits the whole 10 s budget for the answer. USB keeps its three tries, because a request can get lost there. `VersionRequestCountTest` covers both.
+
+The logs cannot tell a server that was only slow on the first request, and then stuck on the duplicate, from one that was deaf from the start. A second suspect remains: a session cut by sleep or power without a ByeBye, as on 3 December. To check this build, look for `Starting version request (at most 1)` and whether runs of `peer_silent` still appear.

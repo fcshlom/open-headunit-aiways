@@ -13,6 +13,13 @@ object HandshakeMessagePolicy {
             header[5] == 2.toByte()
 
     /**
+     * How many version requests one handshake sends. TCP delivers a request or drops the link, so
+     * a resend there reaches the peer only as a duplicate, and after one Android Auto's head unit
+     * server stops answering everyone. USB can lose a request, so it keeps its retries.
+     */
+    fun versionRequests(isUsb: Boolean): Int = if (isUsb) 3 else 1
+
+    /**
      * A USB read returns -1 for a timeout and for an error alike, so there a -1 that took half its
      * timeout or more is a timeout. A socket read returns 0 on a timeout, so its -1 is an error.
      */
