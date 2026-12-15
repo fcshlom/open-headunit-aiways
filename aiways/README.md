@@ -274,3 +274,12 @@ On 15 December the driver switched the phone's hotspot from 2.4 GHz to 5 GHz. An
 - Keep the phone's hotspot on **5 GHz** (on many phones: Hotspot → Band → 5 GHz, or "Wi-Fi 5 GHz preferred"). The unit's Wi-Fi joins 5 GHz without trouble.
 - If the picture comes late again, check the hotspot's band first: a phone update or a hotspot reset can put it back on 2.4 GHz. `AiwaysWifiLink` lines with `band=2.4GHz` show it.
 - Not yet checked in the logs: the `video link lag`, `inbound rate over` and `Wi-Fi link` lines of the first 5 GHz drives, to put numbers next to the driver's report.
+
+## Gemini from the steering wheel (4.0.0-aiways.32)
+
+A double press of the wheel's voice key opens the phone's assistant (Gemini) in Android Auto; one press still starts the launcher's own voice command. The key reaches no Android app as a key event: car control pushes it to the launcher (`onDataChange(103, 4107, [1])`, `KEYCODE_ASR`), and the launcher decides between one and two presses.
+
+- The launcher sends `com.aiways.headunit.ASSISTANT` (extra `why`), guarded by `com.aiways.permission.HEADUNIT_LINK` like the other launcher broadcasts.
+- `AiwaysAssistant` does what the assistant button on Android Auto's rail does (`CommManager.sendToggleVoiceAssistant`): `KEYCODE_SEARCH` to the phone opens the assistant, and while it is open, `BACK` closes it.
+- In the log: `AiwaysAssistant: assistant asked from the wheel: …`, or `… but no session is running` when there was no Android Auto session.
+- Needs launcher 4.98.0 or later. Not yet tested in the car: whether two quick presses come as two pushes from car control, and whether the phone's assistant then hears the unit's microphone.
