@@ -13,7 +13,7 @@ import com.andrerinas.openheadunit.utils.AppLog
  * from a phone that encodes too slowly. This line answers that.
  *
  * Android 4.4 has no WifiInfo.getFrequency (API 21), so the band comes from the scan result with
- * the same BSSID. It is looked up once per BSSID, because a scan list is a large binder call.
+ * the same BSSID. It is kept once found, because a scan list is a large binder call.
  */
 class AiwaysWifiLink(private val context: Context) {
 
@@ -40,7 +40,9 @@ class AiwaysWifiLink(private val context: Context) {
             "Wi-Fi link: not connected"
         } else {
             val bssid = info.bssid
-            if (bssid != null && bssid != cachedBssid) {
+            // A scan list from just after joining can miss the access point: look again on later
+            // windows until it is found, then keep it for this BSSID.
+            if (bssid != null && (bssid != cachedBssid || cachedFrequencyMhz == 0)) {
                 cachedBssid = bssid
                 cachedFrequencyMhz = wifi.scanResults
                     ?.firstOrNull { it.BSSID.equals(bssid, ignoreCase = true) }
