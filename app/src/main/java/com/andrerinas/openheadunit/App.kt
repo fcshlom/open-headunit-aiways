@@ -45,9 +45,10 @@ class App : Application(), Application.ActivityLifecycleCallbacks {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        // Aiways: day logs for the backend and the clock correction the launcher last sent
+        // Aiways: day logs for the backend, the clock correction the launcher last sent, and 30 fps
         com.andrerinas.openheadunit.aiways.AiwaysConfig.load(this)
         com.andrerinas.openheadunit.aiways.AiwaysLog.init(this)
+        com.andrerinas.openheadunit.aiways.AiwaysConfig.applyFrameRateOnce(this)
         registerActivityLifecycleCallbacks(this)
 
         try {

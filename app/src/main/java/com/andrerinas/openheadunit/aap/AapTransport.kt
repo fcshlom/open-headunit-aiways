@@ -313,6 +313,9 @@ class AapTransport(
     /** Which Bluetooth profiles share the radio, printed beside each quiet window. */
     private val bluetoothLinkMonitor = BluetoothLinkMonitor(context)
 
+    /** Aiways: Wi-Fi signal, link speed and band, printed beside each rate window. */
+    private val wifiLink = com.andrerinas.openheadunit.aiways.AiwaysWifiLink(context)
+
     private val micSessions = MicSessionController(
         lifecycle = MicRecorder::postLifecycle,
         sending = { job -> sendHandler?.post(job) },
@@ -359,6 +362,7 @@ class AapTransport(
         inboundRateMonitor.onMessage(channel, bytes, now)?.let {
             AppLog.i("AapTransport: %s", it)
             bluetoothLinkMonitor.onWindow()
+            wifiLink.onWindow()
         }
         val quiet = when {
             channel == Channel.ID_VID -> videoGapMonitor.onMessage(now)
@@ -802,6 +806,7 @@ class AapTransport(
         uplinkStallMonitor.reset()
         inboundRateMonitor.reset()
         bluetoothLinkMonitor.onSessionStart()
+        wifiLink.onSessionStart()
     }
 
     internal fun quit(clean: Boolean = false) {
