@@ -1,6 +1,7 @@
 package com.andrerinas.openheadunit.aap
 
 import com.andrerinas.openheadunit.decoder.audio.PlaybackFocusPolicy
+import com.andrerinas.openheadunit.aiways.AiwaysAudio
 import com.andrerinas.openheadunit.utils.Settings
 
 /**
@@ -11,6 +12,8 @@ import com.andrerinas.openheadunit.utils.Settings
  */
 internal data class AudioSessionConfig(
     val enabled: Boolean,
+    /** Aiways: only the speech channel is announced, music stays on Bluetooth (AiwaysAudio). */
+    val speechOnly: Boolean,
     val staticFocus: Boolean,
     val focusMode: PlaybackFocusPolicy.Mode,
     val separateStreams: Boolean,
@@ -21,10 +24,13 @@ internal data class AudioSessionConfig(
     val attachHwDspEqualizer: Boolean
 ) {
     companion object {
-        fun from(settings: Settings) = AudioSessionConfig(
-            settings.enableAudioSink, settings.staticAudioFocus, settings.playbackFocusMode,
+        fun from(settings: Settings): AudioSessionConfig {
+            val speechOnly = !settings.enableAudioSink && AiwaysAudio.SPEECH_WITHOUT_SINK
+            return AudioSessionConfig(
+            settings.enableAudioSink || speechOnly, speechOnly, settings.staticAudioFocus, settings.playbackFocusMode,
             settings.separateAudioStreams, settings.mediaAudioStream, settings.guidanceAudioStream,
             settings.systemAudioStream, settings.useAacAudio, settings.attachHwDspEqualizer
-        )
+            )
+        }
     }
 }
