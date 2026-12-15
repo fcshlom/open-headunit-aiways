@@ -7,7 +7,7 @@ A version of Open Headunit made for one car only: the Aiways U5 with the Adayo h
 | Topic | Status |
 |---|---|
 | Android | 4.4.2 (API 19) on a Freescale i.MX6 (`SABRESD-MX6DQ`). Only the `github` flavor (minSdk 16) installs. `playstore` needs minSdk 21 |
-| USB | The socket is broken: no wired Android Auto, no USB dongle, no adb |
+| USB | **Works, but drops.** An earlier note here called the socket broken. From 21 November to 10 December a Xiaomi phone (`2717:ff40`) started wired Android Auto over it on 12 days, but the link often detached again within seconds (21 Nov: 11 attaches, 13 detaches). The phone shares an internal hub (`0424`) with the T-Box modem (`2c7c:0435`). Whether USB dongles and adb work is not known yet |
 | Wi-Fi | Joining the phone's hotspot as a client works. The stock firmware also runs the unit's **own hotspot** at boot (hidden SSID `DMSLVXMAXBAXLR800010`, for the driver-monitoring camera, `com.adayo.system` `SystemManager`). The launcher turns it off to join the phone. So the unit's SoftAP itself is stable |
 | Native mode (the default) | **Crashes the unit on the spot** (full reboot) as soon as wireless starts. Matches upstream's `BootLoopPolicy` (MT8163). Since the stock firmware runs a hotspot without trouble, the suspects are Wi-Fi Direct and Android's dead Bluetooth stack, not the hotspot |
 | Headunit Server → Manual | **Works without a crash**: TCP to the phone (`IP:5277`) over the phone's hotspot. The phone needs "Start headunit server" in Android Auto's developer settings |
@@ -55,10 +55,18 @@ The unit itself then only runs two TCP listeners: no Wi-Fi Direct, no hotspot, n
 
 ### CarPlay
 
-Wireless CarPlay needs things only Apple licensees have: an MFi authentication chip, iAP2 over the car's Bluetooth (in its EIR), and a CarPlay receiver stack. There is no open-source receiver. The unit has a stock CarPlay app (`com.adayo.carplay`; `com.adayo.carmanager` only tracks its state), and wired CarPlay goes over the broken USB socket. Realistic routes, in order:
+Wireless CarPlay needs things only Apple licensees have: an MFi authentication chip, iAP2 over the car's Bluetooth (in its EIR), and a CarPlay receiver stack. The unit has a stock CarPlay app (`com.adayo.carplay`; `com.adayo.carmanager` only tracks its state), and wired CarPlay goes over the USB socket, which works again but drops often (see the table).
+
+Upstream added experimental CarPlay in 4.2.0, in three modes. Only the first fits this unit, and none of them is in this fork before the upstream merge:
+- **USB CarPlay box** (Carlinkit CPC200-CCPA and other AutoKit boxes, USB `1314:1520` or `1314:1521`). The box holds the MFi chip and its own Bluetooth and Wi-Fi, talks CarPlay to the iPhone, and sends the picture and sound to the app over USB. No certificate, and no Android version floor.
+- **Native wired CarPlay** (usbmux, iAP2 and AirPlay over USB CDC-NCM). It needs Android 5.0 or newer (`IphoneUsbPolicy.API_FLOOR = 21`), so not on API 19. It also needs an MFi signer (`CarPlaySignerPolicy`: a chip, a link or an imported identity file). The stock CarPlay app suggests the unit has a chip, but the version floor stops it first.
+- **Native wireless CarPlay.** It needs Android's Bluetooth (dead on this unit), 5 GHz Wi-Fi Direct and an MFi identity.
+
+Realistic routes, in order:
 
 1. Export `com.adayo.carplay` (as was done for the other Adayo apps) and see whether it supports wireless at all and over which radio.
-2. Repair the USB socket. That also brings back wired Android Auto and the standard Android Auto dongles. Then a wireless CarPlay adapter (Carlinkit type) works with the stock wired CarPlay app, with normal pairing and automatic reconnects.
+2. Make the USB link reliable (cable, socket). Then a wireless CarPlay adapter (Carlinkit type) works with the stock wired CarPlay app, with normal pairing and automatic reconnects.
+3. After the upstream merge, an AutoKit box in upstream's box mode, on the same USB link. The sound then plays through the app, and the steering-wheel keys would have to come from the launcher, since they do not reach Android as key events.
 
 Without one of these, there is no software-only route to CarPlay on this unit.
 

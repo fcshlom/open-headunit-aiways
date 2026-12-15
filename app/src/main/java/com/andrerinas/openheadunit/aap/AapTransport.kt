@@ -1073,7 +1073,12 @@ class AapTransport(
                 }
             }
 
-            AppLog.d("Handshake: Starting version request. TS: ${SystemClock.elapsedRealtime()}")
+            // USB sends up to three requests, 2 s apart, and the last one waits out the rest of
+            // the budget. A socket sends one request and waits the whole budget for its answer:
+            // there a resend reaches the head unit server only as a duplicate, and after one it
+            // stops answering.
+            val versionRequests = HandshakeMessagePolicy.versionRequests(isUsb)
+            AppLog.d("Handshake: Starting version request (at most $versionRequests). TS: ${SystemClock.elapsedRealtime()}")
             val version = Messages.versionRequest
             var ret = -1
             var attempt = 0
@@ -1082,11 +1087,11 @@ class AapTransport(
             // is worth reporting upwards: it is the one the user can do something about.
             var peerSentBytes = false
             var transportError = false
-            // Outer deadline prevents the loop from running for minutes on an unresponsive device.
-            // Each send+recv pair uses 2 s per operation; 3 attempts × 4 s ≈ 12 s worst-case,
-            // capped here at HANDSHAKE_TIMEOUT_MS so a stuck device fails fast.
+            // Outer deadline prevents the loop from running for minutes on an unresponsive device:
+            // whatever the number of requests, the exchange ends after HANDSHAKE_TIMEOUT_MS, so a
+            // stuck device fails fast.
             val versionDeadline = SystemClock.elapsedRealtime() + HANDSHAKE_TIMEOUT_MS
-            while (attempt < 3 && connection.isConnected) {
+            while (attempt < versionRequests && connection.isConnected) {
                 if (SystemClock.elapsedRealtime() >= versionDeadline) {
                     AppLog.e("Handshake: Version exchange timed out after $attempt attempt(s).")
                     return false
@@ -1108,9 +1113,10 @@ class AapTransport(
                 // "version response received" would hand a random payload to the SSL layer and
                 // cause a 15 s timeout. Instead, discard unexpected messages and keep reading
                 // until the deadline expires.
-                // The last request waits out the whole budget: a USB dongle relaying over WiFi can
-                // answer after 6 s, and giving up there leaves its answers for the next attempt.
-                val recvDeadline = if (attempt < 3) SystemClock.elapsedRealtime() + 2000
+                // The last request (on a socket, the only one) waits out the whole budget: a USB
+                // dongle relaying over WiFi can answer after 6 s, and giving up there leaves its
+                // answers for the next attempt.
+                val recvDeadline = if (attempt < versionRequests) SystemClock.elapsedRealtime() + 2000
                     else maxOf(versionDeadline, SystemClock.elapsedRealtime() + 2000)
                 while (SystemClock.elapsedRealtime() < recvDeadline) {
                     val remaining = (recvDeadline - SystemClock.elapsedRealtime())
@@ -1155,7 +1161,7 @@ class AapTransport(
                              "Waiting for VERSION_RESPONSE.")
                 }
                 if (received) break
-                AppLog.w("Handshake: No VERSION_RESPONSE within ${if (attempt < 3) "2s" else "the handshake budget"} (attempt $attempt), ret=$ret")
+                AppLog.w("Handshake: No VERSION_RESPONSE within ${if (attempt < versionRequests) "2s" else "the handshake budget"} (attempt $attempt), ret=$ret")
                 SystemClock.sleep(200)
             }
 
