@@ -165,6 +165,7 @@ class AapTransport(
  private var nextReadTimingMs=0L;private var nextSendTimingMs=0L
  private val uplinkStallMonitor=Monitor();private val inboundRateMonitor=Monitor()
  private val bluetoothLinkMonitor=BluetoothMonitor()
+ private val wifiLink=BluetoothMonitor()
  private val sendHandlerCallback=Any();private val pollHandlerCallback=Any()
  // CALLBACK MEMBERS
  init {
