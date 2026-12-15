@@ -223,6 +223,12 @@ internal class ServiceDiscoveryResponse(context: Context, audioConfig: AudioSess
                 }.build()
                 services.add(audio1)
 
+                if (audioConfig.speechOnly) {
+                    // Aiways: music comes over the car's Bluetooth, the assistant and the
+                    // navigation prompts over this channel (AiwaysAudio).
+                    AppLog.i("Aiways: audio sink is off, announcing the speech channel only - " +
+                            "music stays on Bluetooth")
+                } else {
                 val audio0 = Control.Service.newBuilder().also { service ->
                     service.id = Channel.ID_AUD
                     service.mediaSinkService = Control.Service.MediaSinkService.newBuilder().also {
@@ -232,6 +238,7 @@ internal class ServiceDiscoveryResponse(context: Context, audioConfig: AudioSess
                     }.build()
                 }.build()
                 services.add(audio0)
+                }
             } else if (!audioConfig.enabled) {
                 // Without this line a muted head unit is indistinguishable from a broken one. The
                 // channels are never declared, so the phone never opens them, so nothing about the

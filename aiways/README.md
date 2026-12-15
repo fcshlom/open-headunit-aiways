@@ -283,3 +283,11 @@ A double press of the wheel's voice key opens the phone's assistant (Gemini) in 
 - `AiwaysAssistant` does what the assistant button on Android Auto's rail does (`CommManager.sendToggleVoiceAssistant`): `KEYCODE_SEARCH` to the phone opens the assistant, and while it is open, `BACK` closes it.
 - In the log: `AiwaysAssistant: assistant asked from the wheel: …`, or `… but no session is running` when there was no Android Auto session.
 - Needs launcher 4.98.0 or later. Not yet tested in the car: whether two quick presses come as two pushes from car control, and whether the phone's assistant then hears the unit's microphone.
+
+### First car test, and the speech channel (4.0.0-aiways.33)
+
+On 15 December the double press opened Gemini, but only when the two presses came very fast (launcher 4.98.1 gives more time), and Gemini answered from the **phone's speaker**. The reason: the audio sink is off on this car (music comes over the car's Bluetooth, launcher `AaBtAudio`), so the phone had no speech channel either, and Android Auto plays the assistant on the phone.
+
+- With the sink off, the unit now announces the **speech channel only** (`AiwaysAudio.SPEECH_WITHOUT_SINK`, `AudioSessionConfig.speechOnly`). Music stays on Bluetooth; the assistant and the navigation prompts come over Android Auto and play on the unit, with the regular audio focus request that ducks the Bluetooth music while they speak.
+- In the log: `Aiways: audio sink is off, announcing the speech channel only - music stays on Bluetooth` at every connection.
+- To check in the car: Gemini's answer and the navigation prompts from the car's speakers, and Bluetooth music coming back at full volume after each prompt. If the music stays quiet or paused after a prompt, the focus request is the suspect.
