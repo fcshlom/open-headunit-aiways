@@ -2228,6 +2228,13 @@ class AapService : Service() {
             AiwaysCarPower.PERMISSION, null,
             ContextCompat.RECEIVER_EXPORTED
         )
+        // Aiways: a double press of the wheel's voice key opens the phone's assistant (AiwaysAssistant).
+        ContextCompat.registerReceiver(
+            this, com.andrerinas.openheadunit.aiways.AiwaysAssistant.receiver,
+            IntentFilter(com.andrerinas.openheadunit.aiways.AiwaysAssistant.ACTION),
+            AiwaysCarPower.PERMISSION, null,
+            ContextCompat.RECEIVER_EXPORTED
+        )
 
         // Registered whether or not a device is chosen: the list can change while the service
         // runs, and the handler returns on its first line when it is empty.
@@ -3027,6 +3034,7 @@ class AapService : Service() {
         try { unregisterReceiver(wakeDetectReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(aiwaysCarPowerReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(com.andrerinas.openheadunit.aiways.AiwaysClusterMap.receiver) } catch (_: Exception) {}
+        try { unregisterReceiver(com.andrerinas.openheadunit.aiways.AiwaysAssistant.receiver) } catch (_: Exception) {}
         sleepReplayJob?.cancel()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
             try { unregisterReceiver(legacyWifiJoinReceiver) } catch (_: Exception) {}

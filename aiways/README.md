@@ -266,3 +266,20 @@ On 9, 13 and 15 December map taps answered about 5 s late. Every stage on this u
 Two changes:
 - The unit asks for 30 fps instead of 60. It never decoded more than 30 (22 displayed), so 60 only doubled the phone's encoder and Wi-Fi load. `AiwaysConfig.applyFrameRateOnce` writes it into the regular video setting once (`AiwaysConfig: video frame rate set to 30 fps`); Settings can still change it afterwards. Check `fps:30` in the `LogExporter: session` line.
 - `AiwaysWifiLink: Wi-Fi link: rssi=… link=…Mbps freq=… band=…` once per rate window (about 30 s), next to `inbound rate over`. Android 4.4 has no `WifiInfo.getFrequency`, so the band comes from the scan result for the same BSSID. If lag returns with a weak signal, a low link rate or `band=2.4GHz`, the cause is the link; with a strong 5 GHz link it is the phone.
+
+### Result: the phone's hotspot on 5 GHz (15 December)
+
+On 15 December the driver switched the phone's hotspot from 2.4 GHz to 5 GHz. Android Auto's motion and response were much better right away: the map moves smoothly again and taps answer without the long delay. So the late video of 9-15 December was mostly the 2.4 GHz link, not the phone's encoder.
+
+- Keep the phone's hotspot on **5 GHz** (on many phones: Hotspot → Band → 5 GHz, or "Wi-Fi 5 GHz preferred"). The unit's Wi-Fi joins 5 GHz without trouble.
+- If the picture comes late again, check the hotspot's band first: a phone update or a hotspot reset can put it back on 2.4 GHz. `AiwaysWifiLink` lines with `band=2.4GHz` show it.
+- Not yet checked in the logs: the `video link lag`, `inbound rate over` and `Wi-Fi link` lines of the first 5 GHz drives, to put numbers next to the driver's report.
+
+## Gemini from the steering wheel (4.0.0-aiways.32)
+
+A double press of the wheel's voice key opens the phone's assistant (Gemini) in Android Auto; one press still starts the launcher's own voice command. The key reaches no Android app as a key event: car control pushes it to the launcher (`onDataChange(103, 4107, [1])`, `KEYCODE_ASR`), and the launcher decides between one and two presses.
+
+- The launcher sends `com.aiways.headunit.ASSISTANT` (extra `why`), guarded by `com.aiways.permission.HEADUNIT_LINK` like the other launcher broadcasts.
+- `AiwaysAssistant` does what the assistant button on Android Auto's rail does (`CommManager.sendToggleVoiceAssistant`): `KEYCODE_SEARCH` to the phone opens the assistant, and while it is open, `BACK` closes it.
+- In the log: `AiwaysAssistant: assistant asked from the wheel: …`, or `… but no session is running` when there was no Android Auto session.
+- Needs launcher 4.98.0 or later. Not yet tested in the car: whether two quick presses come as two pushes from car control, and whether the phone's assistant then hears the unit's microphone.
