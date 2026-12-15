@@ -258,3 +258,11 @@ Between 24 November and 5 December the logs show long runs of `failed (peer_sile
 Upstream found (`68c2bbb5`) that a resend reaches Android Auto's head unit server only as a duplicate, and that after one it stops answering every later connection. So a socket now sends one version request and waits the whole 10 s budget for the answer. USB keeps its three tries, because a request can get lost there. `VersionRequestCountTest` covers both.
 
 The logs cannot tell a server that was only slow on the first request, and then stuck on the duplicate, from one that was deaf from the start. A second suspect remains: a session cut by sleep or power without a ByeBye, as on 3 December. To check this build, look for `Starting version request (at most 1)` and whether runs of `peer_silent` still appear.
+
+## 30 fps and a Wi-Fi line (4.0.0-aiways.31)
+
+On 9, 13 and 15 December map taps answered about 5 s late. Every stage on this unit was healthy (touch to socket a few ms, `videoQueue` under 6, decoder about 85 ms). The video itself came late: `video link lag` had a median of 3.5 s with peaks of 7-9 s, and the phone sent 13-16 fps at about 230 kB/s, where the good drives up to 6 December had 30-50 ms lag and 29 fps. All the slow drives were on a new hotspot subnet (`172.30.41.x`, earlier `10.34.153.x`), so something changed on the phone or its hotspot around 7-9 December.
+
+Two changes:
+- The unit asks for 30 fps instead of 60. It never decoded more than 30 (22 displayed), so 60 only doubled the phone's encoder and Wi-Fi load. `AiwaysConfig.applyFrameRateOnce` writes it into the regular video setting once (`AiwaysConfig: video frame rate set to 30 fps`); Settings can still change it afterwards. Check `fps:30` in the `LogExporter: session` line.
+- `AiwaysWifiLink: Wi-Fi link: rssi=… link=…Mbps freq=… band=…` once per rate window (about 30 s), next to `inbound rate over`. Android 4.4 has no `WifiInfo.getFrequency`, so the band comes from the scan result for the same BSSID. If lag returns with a weak signal, a low link rate or `band=2.4GHz`, the cause is the link; with a strong 5 GHz link it is the phone.
