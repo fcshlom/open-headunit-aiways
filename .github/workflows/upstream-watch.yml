@@ -1,0 +1,79 @@
+# Once a month, lists the commits in the original Open Headunit (andreknieriem/open-headunit) that this
+# Aiways fork has not reviewed yet, sorted for the car (Android 4.4.2, Headunit Server, no USB, wide
+# screen): likely worth porting, to look at, and skipped. The list goes into one issue labelled
+# upstream-watch (opened or updated, with a comment so GitHub notifies you) and into the run summary.
+#
+# After going through the list, put the upstream commit you reviewed up to in
+# .github/upstream-watch/reviewed; the next run starts from there. Merging upstream into main moves
+# the starting point forward by itself.
+#
+# Nothing here builds or publishes the app, and it never pushes: it only reads and writes the issue.
+name: Upstream watch (Open Headunit)
+
+on:
+  schedule:
+    - cron: '17 5 1 * *'   # the 1st of every month, 07:17 Israel time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-watch
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch the original repository
+        run: |
+          git remote add upstream https://github.com/andreknieriem/open-headunit.git
+          git fetch --no-tags upstream main
+          git fetch --no-tags upstream '+refs/tags/*:refs/tags/upstream/*'
+
+      - name: List upstream commits not reviewed yet
+        id: list
+        run: |
+          base=$(git merge-base HEAD upstream/main)
+          reviewed=$(tr -d '[:space:]' < .github/upstream-watch/reviewed)
+          since=$base
+          if [[ "$reviewed" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "${reviewed}^{commit}" 2>/dev/null && git merge-base --is-ancestor "$base" "$reviewed"; then
+            since=$reviewed
+          fi
+          python3 -I .github/upstream-watch/upstream_check.py "$since" upstream/main HEAD > issue.md
+          python3 -I .github/upstream-watch/upstream_check.py "$since" upstream/main HEAD --max-chars 0 | tail -n +2 >> "$GITHUB_STEP_SUMMARY"
+          new=$(head -1 issue.md | sed 's/^NEW=//')
+          tail -n +2 issue.md > body.md
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          echo "Upstream commits to review: $new"
+
+      - name: Open or update the issue
+        if: steps.list.outputs.new != '0'
+        env:
+          NEW: ${{ steps.list.outputs.new }}
+        run: |
+          # A failed API call stops the step here with gh's own error, not the Issues-off message.
+          has_issues=$(gh api "repos/$GH_REPO" --jq .has_issues)
+          if [ "$has_issues" != "true" ]; then
+            echo "::error::Issues are off in this repository, so the list of $NEW upstream commits is only in this run's summary. Turn on Issues (Settings > General > Features) to get it as an issue."
+            exit 1
+          fi
+          gh label create upstream-watch --color 5319e7 --description "Upstream Open Headunit changes to review" --force
+          title="Upstream Open Headunit: $NEW commits to review"
+          num=$(gh issue list --label upstream-watch --state open --json number --jq '.[0].number // empty')
+          if [ -n "$num" ]; then
+            gh issue edit "$num" --title "$title" --body-file body.md
+            gh issue comment "$num" --body "Updated on $(date -u +%F): $NEW upstream commits to review."
+          else
+            gh issue create --title "$title" --label upstream-watch --body-file body.md
+          fi
