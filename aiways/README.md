@@ -291,3 +291,14 @@ On 15 December the double press opened Gemini, but only when the two presses cam
 - With the sink off, the unit now announces the **speech channel only** (`AiwaysAudio.SPEECH_WITHOUT_SINK`, `AudioSessionConfig.speechOnly`). Music stays on Bluetooth; the assistant and the navigation prompts come over Android Auto and play on the unit, with the regular audio focus request that ducks the Bluetooth music while they speak.
 - In the log: `Aiways: audio sink is off, announcing the speech channel only - music stays on Bluetooth` at every connection.
 - To check in the car: Gemini's answer and the navigation prompts from the car's speakers, and Bluetooth music coming back at full volume after each prompt. If the music stays quiet or paused after a prompt, the focus request is the suspect.
+
+## What plays, for the driver's display (4.0.0-aiways.34)
+
+While no navigation runs, the driver's display showed Adayo's Bluetooth page: text only, for a video little more than the channel's name. The phone already sends the car more than that. On the media playback channel come the title, the artist (YouTube: the channel), the cover, the length, the playing app's name and about once a second the position. The channel is separate from the sound, so it also works with the audio sink off, as on this car. The logs of 23 to 27 December show it from Spotify and YouTube. This app only used it for its own MediaSession, and only with "sync media session" switched on.
+
+- `AiwaysNowPlaying` sends it to the launcher as `com.adayo.radio.NOW_PLAYING`, guarded by `com.aiways.permission.HEADUNIT_LINK`: `title`, `artist`, `album`, `app`, `playing`, `duration_ms`, `position_ms` with `position_at` (elapsedRealtime), and `art`, a JPEG of at most 256 px.
+- It goes out at once on a new track, a new cover, play, pause and a jump in the song, and every 5 s while playing (`AiwaysNowPlayingPolicy`). Every broadcast is complete, so a launcher that restarted has it again within seconds. The end of the session sends `ended`.
+- Not in Self Mode, where the player runs on the unit itself.
+- The launcher (5.1.0 or later, `AaMedia` and `ClusterNav`) draws the page and decides when: no guidance, no call, and no other source in the car. An older launcher ignores the broadcast.
+- In the day log, `[nowplaying]`: `track from 'YouTube': title <n chars>, …`, `cover WxH (n bytes) -> WxH (n bytes)`, `session ended`. Titles and artists are not written.
+- Not yet tested in the car: whether every player sends a cover, and how the page looks on the panel.

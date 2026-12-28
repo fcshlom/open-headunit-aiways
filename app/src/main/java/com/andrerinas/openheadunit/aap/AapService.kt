@@ -477,6 +477,10 @@ class AapService : Service() {
     private fun onAaMediaMetadataFromPhone(meta: MediaPlayback.MediaMetaData) {
         if (isDestroying) return
         lastAaMediaMetadata = meta
+        // Aiways: what plays, for the launcher's page on the driver's display; not in Self Mode (own player).
+        if (!commManager.isLoopbackSession) {
+            com.andrerinas.openheadunit.aiways.AiwaysNowPlaying.onMetadata(this, meta)
+        }
         if (!shouldSyncAaMediaMetadata()) return
         // Avoid showing a previous track's art with new title/artist until decode finishes.
         cachedAaAlbumArtBitmap = null
@@ -491,6 +495,9 @@ class AapService : Service() {
         val isPlayingFromStatus = resolveIsPlayingFromStatus(status)
         lastAaPlaybackIsPlaying = isPlayingFromStatus
         mediaSessionIsPlaying = isPlayingFromStatus
+        if (!commManager.isLoopbackSession) {
+            com.andrerinas.openheadunit.aiways.AiwaysNowPlaying.onStatus(this, status, isPlayingFromStatus)
+        }
 
         if (!shouldSyncAaMediaMetadata()) return
         updateMediaSessionState(isPlayingFromStatus)
@@ -1715,6 +1722,7 @@ class AapService : Service() {
         )
         lastAaPlaybackIsPlaying = null
         cachedAaAlbumArtBitmap = null
+        com.andrerinas.openheadunit.aiways.AiwaysNowPlaying.onSessionEnd()
         mediaNotification.cancel()
         applyPlaceholderMediaMetadata()
         // Keep MediaSession alive across disconnect/reconnect cycles.
@@ -2983,6 +2991,7 @@ class AapService : Service() {
         mediaNotification.cancel()
         commManager.onAaMediaMetadata = null
         commManager.onAaPlaybackStatus = null
+        com.andrerinas.openheadunit.aiways.AiwaysNowPlaying.onSessionEnd()
         settingsPrefs?.unregisterOnSharedPreferenceChangeListener(settingsPreferenceListener)
         settingsPrefs = null
         releaseBootWakeLock()
