@@ -349,6 +349,11 @@ internal class ServiceDiscoveryResponse(context: Context, audioConfig: AudioSess
             // navigation app can send a map of its own for it. Empty once the test is off.
             services.addAll(com.andrerinas.openheadunit.aiways.AiwaysClusterTest.servicesForDiscovery(context))
 
+            // Aiways (4.0.0-aiways.35): who calls, with the contact's picture, for the driver's display.
+            if (!isSelfModeSession) {
+                services.addAll(com.andrerinas.openheadunit.aiways.AiwaysPhoneCall.servicesForDiscovery(context))
+            }
+
             val sessionConfig = (if (settings.hideClock) 0x01 else 0) or
                 (if (settings.hidePhoneSignal) 0x02 else 0) or
                 (if (settings.hideBatteryLevel) 0x04 else 0)

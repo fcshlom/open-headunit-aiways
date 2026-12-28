@@ -302,3 +302,13 @@ While no navigation runs, the driver's display showed Adayo's Bluetooth page: te
 - The launcher (5.1.0 or later, `AaMedia` and `ClusterNav`) draws the page and decides when: no guidance, no call, and no other source in the car. An older launcher ignores the broadcast.
 - In the day log, `[nowplaying]`: `track from 'YouTube': title <n chars>, …`, `cover WxH (n bytes) -> WxH (n bytes)`, `session ended`. Titles and artists are not written.
 - Not yet tested in the car: whether every player sends a cover, and how the page looks on the panel.
+
+## Who calls, with a picture, for the driver's display (4.0.0-aiways.35)
+
+A call runs over Bluetooth hands-free with the car's own Bluetooth module, which knows the caller's name and number but no picture. Android Auto has a service for cars that show calls behind the steering wheel, the phone status service: for each call its state, number, name, number type and a `thumbnail`. This app never announced it, so the phone never sent it.
+
+- `AiwaysPhoneCall` announces the service on channel 12 with every connection (not in Self Mode), reads the phone's calls (message 32769) and sends the one that matters (`AiwaysPhoneCallPolicy.mainCall`: ringing, else talking, else on hold) to the launcher as `com.adayo.radio.PHONE_CALL`, guarded by `com.aiways.permission.HEADUNIT_LINK`: `state`, `name`, `number`, `number_type`, and `photo`, a JPEG of at most 256 px. At once on every change, every 5 s during the call, and `ended` when the call or the session is over.
+- The launcher (5.2.0 or later, `AaCall` and `ClusterNav`) asks the Bluetooth module whether there is a call and draws the page; this only says who it is. An older launcher ignores the broadcast.
+- **Stops by itself:** three sessions in a row that end within 2 minutes of the announcement, without the phone having opened the channel, stop the announcing for that app version, so a phone that refuses the service cannot keep the connection failing. A phone that opened it once is trusted for the rest of the version.
+- In the day log, `[phonecall]`: `the phone opened the phone status channel`, `the phone sends its status`, `call state 4 (of 1): name <n chars>, number <n chars>, picture n bytes`, `caller's picture WxH (n bytes) -> WxH (n bytes)`, `the call is over`. Names and numbers are not written.
+- Not yet tested in the car: whether the phone opens the channel, and whether it sends a picture for a contact that has one. WhatsApp calls may come without either.
