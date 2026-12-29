@@ -4,6 +4,7 @@ import android.content.Context
 import com.andrerinas.openheadunit.aap.protocol.Channel
 import com.andrerinas.openheadunit.aap.protocol.proto.Media
 import com.andrerinas.openheadunit.aiways.AiwaysClusterTest
+import com.andrerinas.openheadunit.aiways.AiwaysPhoneCall
 import com.andrerinas.openheadunit.decoder.audio.MicRecorder
 import com.andrerinas.openheadunit.aap.protocol.proto.MediaPlayback
 import com.andrerinas.openheadunit.utils.AppLog
@@ -111,6 +112,14 @@ internal class AapMessageHandlerType(
         // 3. Media Playback Status (separate channel)
         if (message.channel == Channel.ID_MPB && msgType > 31) {
             mediaPlayback.process(message)
+            return
+        }
+
+        // 3b. Aiways: the phone's calls, for the driver's display. The open request (below 32) and the
+        // rest of the channel's control traffic pass through to AapControl.
+        if (message.channel == Channel.ID_PHONE && msgType > 31 &&
+            flags.toInt() and AapMessageFraming.FLAG_BIT_CONTROL == 0) {
+            AiwaysPhoneCall.onMessage(message)
             return
         }
 

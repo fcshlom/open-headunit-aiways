@@ -523,6 +523,9 @@ internal class AapControlGateway(
         if (channel == Channel.ID_CLUSTER_VID || channel == Channel.ID_CLUSTER_INP) {
             com.andrerinas.openheadunit.aiways.AiwaysClusterTest.onChannelOpen(channel, request)
         }
+        if (channel == Channel.ID_PHONE) {
+            com.andrerinas.openheadunit.aiways.AiwaysPhoneCall.onChannelOpen()
+        }
 
         if (channel == Channel.ID_SEN) {
             aapTransport.send(DrivingStatusEvent(Sensors.SensorBatch.DrivingStatusData.Status.UNRESTRICTED))

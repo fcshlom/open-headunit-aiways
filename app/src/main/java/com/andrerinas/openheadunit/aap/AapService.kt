@@ -1723,6 +1723,7 @@ class AapService : Service() {
         lastAaPlaybackIsPlaying = null
         cachedAaAlbumArtBitmap = null
         com.andrerinas.openheadunit.aiways.AiwaysNowPlaying.onSessionEnd()
+        com.andrerinas.openheadunit.aiways.AiwaysPhoneCall.onSessionEnd()
         mediaNotification.cancel()
         applyPlaceholderMediaMetadata()
         // Keep MediaSession alive across disconnect/reconnect cycles.
@@ -2992,6 +2993,7 @@ class AapService : Service() {
         commManager.onAaMediaMetadata = null
         commManager.onAaPlaybackStatus = null
         com.andrerinas.openheadunit.aiways.AiwaysNowPlaying.onSessionEnd()
+        com.andrerinas.openheadunit.aiways.AiwaysPhoneCall.onSessionEnd()
         settingsPrefs?.unregisterOnSharedPreferenceChangeListener(settingsPreferenceListener)
         settingsPrefs = null
         releaseBootWakeLock()

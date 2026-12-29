@@ -2,14 +2,11 @@ package com.andrerinas.openheadunit.aiways
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import com.andrerinas.openheadunit.aap.protocol.proto.MediaPlayback
 import com.andrerinas.openheadunit.utils.protoUint32ToLong
-import java.io.ByteArrayOutputStream
 
 /**
  * What the phone plays, for the launcher's page on the driver's display (4.0.0-aiways.34).
@@ -31,7 +28,6 @@ import java.io.ByteArrayOutputStream
 internal object AiwaysNowPlaying {
     const val ACTION = "com.adayo.radio.NOW_PLAYING"
     private const val TAG = "nowplaying"
-    private const val JPEG_QUALITY = 85
 
     private val worker by lazy {
         Handler(HandlerThread("aiways-nowplaying").also { it.start() }.looper)
@@ -151,38 +147,6 @@ internal object AiwaysNowPlaying {
         val hash = raw?.contentHashCode() ?: 0
         if (hash == artHash) return
         artHash = hash
-        art = raw?.let { shrink(it) }
-    }
-
-    /** The cover as a small JPEG, null when it cannot be read. */
-    private fun shrink(raw: ByteArray): ByteArray? {
-        try {
-            val opts = BitmapFactory.Options()
-            opts.inJustDecodeBounds = true
-            BitmapFactory.decodeByteArray(raw, 0, raw.size, opts)
-            val sourceWidth = opts.outWidth
-            val sourceHeight = opts.outHeight
-            if (sourceWidth <= 0 || sourceHeight <= 0) {
-                AiwaysLog.event(TAG, "cover of ${raw.size} bytes cannot be read")
-                return null
-            }
-            opts.inJustDecodeBounds = false
-            opts.inSampleSize = AiwaysNowPlayingPolicy.sampleSize(sourceWidth, sourceHeight)
-            val decoded = BitmapFactory.decodeByteArray(raw, 0, raw.size, opts) ?: return null
-            val (w, h) = AiwaysNowPlayingPolicy.fit(decoded.width, decoded.height)
-            val small = if (w == decoded.width && h == decoded.height) decoded
-            else Bitmap.createScaledBitmap(decoded, w, h, true)
-            val out = ByteArrayOutputStream()
-            small.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-            if (small !== decoded) small.recycle()
-            decoded.recycle()
-            AiwaysLog.event(TAG, "cover ${sourceWidth}x$sourceHeight (${raw.size} bytes) -> ${w}x$h (${out.size()} bytes)")
-            return out.toByteArray()
-        } catch (e: RuntimeException) {
-            AiwaysLog.event(TAG, "cover failed: $e")
-        } catch (e: OutOfMemoryError) {
-            AiwaysLog.event(TAG, "no memory for a cover of ${raw.size} bytes")
-        }
-        return null
+        art = raw?.let { AiwaysPicture.shrink(it, TAG, "cover") }
     }
 }
